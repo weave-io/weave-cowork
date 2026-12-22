@@ -17,6 +17,7 @@ import { drafts, withDraft } from '../sideConversations'
 
 // channelId and threadId say which conversation this composer writes to: a message that didn't send comes back here to edit
 // tone 'private': a side conversation's reply box, its border in the private line (side conversations, slice 3); its #top slot holds the about chip
+// #under gets what's typed and giveTo(handle), for the line that says who gets it
 const props = defineProps<{ placeholder: string; busy?: boolean; channelId?: number | null; threadId?: number | null; tone?: 'private' }>()
 const emit = defineEmits<{ send: [text: string, fileIds: string[]] }>()
 const text = ref('')
@@ -59,6 +60,11 @@ function insert(handle: string) {
   text.value = before + text.value.slice(pos)
   pick.value = 0
   requestAnimationFrame(() => { el.value?.focus(); el.value?.setSelectionRange(before.length, before.length) })
+}
+// a name pressed under a thread's reply box (WhoGetsThis): the mention goes first, what's typed stays after it
+function giveTo(handle: string) {
+  text.value = `@${handle} ${text.value}`
+  requestAnimationFrame(() => { el.value?.focus(); el.value?.setSelectionRange(text.value.length, text.value.length) })
 }
 function onKey(e: KeyboardEvent) {
   if (options.value.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); insert(options.value[pick.value]?.handle ?? options.value[0].handle); return }
@@ -185,6 +191,6 @@ const sendAtCustom = () => { const at = new Date(custom.value).getTime(); if (at
     </div>
     </div>
     <p v-if="draftedWith" class="m-0 flex items-center gap-1.5 px-2 pt-1.5 text-[12.5px] text-muted" data-testid="drafted-with"><Pencil :size="12" aria-hidden="true" />Drafted with {{ draftedWith }}. It posts as you.</p>
-    <slot name="under" />
+    <slot name="under" :text="text" :give-to="giveTo" />
   </div>
 </template>

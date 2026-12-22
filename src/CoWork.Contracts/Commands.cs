@@ -66,8 +66,8 @@ public record WorkGiven(long AgentId, long ThreadId, WorkRefusal? Refused)
 }
 
 /// <summary>
-/// Conversation's mention policy, or a task that was just accepted, → Agents: Take reply (tasks-from-mentions). A post in a thread where
-/// <see cref="AgentId"/> has a task (or the post that gave it the task) reaches the agent only if its task takes it: the agent takes work from
+/// Conversation's mention policy, or a task that was just accepted, → Agents: Take reply (tasks-from-mentions). A post that mentions
+/// <see cref="AgentId"/> in a thread where it has a task (or the post that gave it the task, or any reply in its direct message with one person) reaches the agent only if its task takes it: the agent takes work from
 /// <see cref="From"/> (its grant), and, for an agent's reply, there haven't been 3 agent turns in a row without a person (AGENTS.md rule 6).
 /// Records TaskTookReply (it points at the post, with no copy of its text; Runners wraps it when it sends the prompt) or ReplyNotTaken with why.
 /// </summary>

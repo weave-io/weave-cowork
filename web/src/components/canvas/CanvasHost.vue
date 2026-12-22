@@ -6,7 +6,7 @@ import { documentDialog } from '@/documents'
 import { post } from '@/api'
 import { isPhone } from '@/layout'
 import { activeTab, canvas, closeCanvas, closeTab, openInCanvas, tabKey } from '@/artifacts'
-import { memberById, store } from '@/store'
+import { channelMembers, memberById, store } from '@/store'
 import { avatarColor } from '@/avatarColors'
 import { toast } from '@/toast'
 import { bringEveryone, entryOf, follow, followingIn, loadPresence, othersOn, parseTab, presence, reportWhere, stopFollowing } from '@/presence'
@@ -20,13 +20,14 @@ import { canvasData, loadCanvas } from '@/canvases'
 import { boards, partsOf } from '@/whiteboard/agents'
 import { madeFromPart, madeFromWords } from '@/whiteboard/turnInto'
 import { CANVAS_HOST } from './bridge'
+import { canvasAgent, canvasReply, personWithAgent } from '../threads/whoGets'
 import CanvasFaces from './CanvasFaces.vue'
 import PresenceStage from './PresenceStage.vue'
 import VersionPicker from './VersionPicker.vue'
 
 // The canvas host beside a thread's full view (mockup A), one for every canvas kind: a tab per open canvas (its identity is kind + id), its
 // version picker, full screen, its own page, copy link, close; and "Ask … to change this…", which posts the person's reply in the thread
-// quoting what they're looking at. The tab's canvas kind (@/canvas) gives its title, chip, body, its own buttons (an artifact's Download and
+// quoting what they're looking at, with the mention of the agent that made it (an agent gets only what mentions it). The tab's canvas kind (@/canvas) gives its title, chip, body, its own buttons (an artifact's Download and
 // Redact) and what a reply quotes; a frame kind's view may put words in the ask box and mark its tab (./bridge). On a phone it fills the
 // screen, with a back button. Presence and follow (writing together, slice 1) work the same on every kind: faces in the header, dots on the
 // tabs, and around the body (PresenceStage) pills, ticks, the follow bar and its frame; "Bring everyone here" is in the ⋯ menu.
@@ -69,11 +70,19 @@ provide(CANVAS_HOST, {
   reply(words) { text.value = words; void nextTick(() => ask$.value?.focus()) },
   attention(label) { const key = canvas.active; if (!key) return; if (label) attention[key] = label; else delete attention[key] },
 })
+// the box is for the agent that made the canvas, so what's sent mentions it; in a direct message with one agent there's no need
+const thread = computed(() => store.feed.thread?.rootId === props.threadId ? store.feed.thread : null)
+const channel = computed(() => store.channels.find(c => c.id === props.channelId) ?? null)
+const inChannel = computed(() => channelMembers(channel.value))
+const asked = computed(() => !view.value || channel.value?.kind === 'direct' && personWithAgent(inChannel.value) ? null : canvasAgent(view.value.madeBy, thread.value?.agents ?? [], thread.value?.replies ?? []))
+const askName = computed(() => asked.value && asked.value.id !== view.value?.madeBy ? asked.value.handle : view.value?.agent)
+const reply = computed(() => canvasReply(text.value.trim(), asked.value, inChannel.value.filter(m => m.kind === 'agent')))
+const goesWith = computed(() => { const w = view.value?.ask ? view.value.ask.goesWith : `quoting “${view.value?.title}” ${quoteWords.value}`; return w ? `, ${w}.` : '.' })
 // the same client id on every try until it sends, so a try whose answer was lost doesn't post the reply twice (sending.ts)
 let clientId = newClientId()
 async function ask() {
-  const body = text.value.trim()
-  if (!body || !view.value || sending.value) return
+  const body = reply.value
+  if (!text.value.trim() || !view.value || sending.value) return
   sending.value = true; error.value = ''
   try { await post(`/channels/${props.channelId}/posts`, { body, threadId: props.threadId, quote: view.value.quote, clientId }); text.value = ''; clientId = newClientId() }
   catch (e: any) { error.value = e?.message ?? 'Couldn\'t send it. Try again.' }
@@ -196,11 +205,11 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
             <Quote :size="12" class="shrink-0" /><span class="min-w-0 truncate">{{ view.ask.line.lead }} <b class="font-semibold text-text">{{ view.ask.line.strong }}</b> {{ view.ask.line.rest }}</span>
           </div>
           <div class="flex min-h-11 items-center gap-2 py-[7px] pr-2 pl-4">
-            <input ref="ask$" v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="view.ask?.placeholder ?? `Ask ${view.agent} to change this…`" :aria-label="view.ask?.placeholder.replace(/…$/, '') ?? `Ask ${view.agent} to change this`" data-testid="canvas-ask" />
+            <input ref="ask$" v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="view.ask?.placeholder ?? `Ask ${askName} to change this…`" :aria-label="view.ask?.placeholder.replace(/…$/, '') ?? `Ask ${askName} to change this`" data-testid="canvas-ask" />
             <Button type="submit" size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim() || sending" aria-label="Send" data-testid="canvas-send"><ArrowUp :size="15" /></Button>
           </div>
         </div>
-        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'" data-testid="canvas-ask-under">{{ error || (view.ask?.under ?? `Goes into the thread as your reply, quoting “${view.title}” ${quoteWords}.`) }}</div>
+        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'" data-testid="canvas-ask-under"><template v-if="error">{{ error }}</template><template v-else-if="asked && (!text.trim() || reply !== text.trim())">Posts in the thread as <b class="font-medium text-text">@{{ asked.handle }}</b> and your words{{ goesWith }}</template><template v-else>Goes into the thread as your reply{{ goesWith }}</template></div>
       </form>
     </template>
     <div v-else class="grid flex-1 place-items-center"><Spinner /></div>

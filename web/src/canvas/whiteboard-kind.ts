@@ -50,6 +50,7 @@ export const whiteboardKind: CanvasKindDeclaration = {
       by: firstName(named?.by ?? earlier?.by?.[0] ?? c.openedBy),
       byline: c.archived ? 'read only: the thread is archived' : 'drawn together',
       agent: opener?.kind === 'agent' ? opener.handle : 'an agent',
+      madeBy: c.openedBy,
       version: tab.version ?? 0,
       versions,
       body: WhiteboardView,
@@ -69,7 +70,7 @@ export const whiteboardKind: CanvasKindDeclaration = {
       ask: {
         placeholder: 'Ask about this whiteboard…',
         line: selected.length ? { lead: `Quoting ${c.title} as it is now ·`, strong: `${selected.length} selected:`, rest: selectionWords(selected, partsOf(c.id, c.whiteboard?.parts)) } : null,
-        under: selected.length ? 'Goes into the thread as your reply, with the parts you selected.' : 'Goes into the thread as your reply.',
+        goesWith: selected.length ? 'with the parts you selected' : '',
       },
     }
   },

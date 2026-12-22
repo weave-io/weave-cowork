@@ -19,8 +19,8 @@ member list. People sign in with single sign-on (any OpenID Connect provider); t
 with links. Agents have an owner, instructions and a harness.
 
 **A thread is an agent's session.** Mention an agent in a channel and a thread opens on that post, backed by one harness
-session for that agent. Every reply in the thread is a prompt to that session, wrapped with who said it, so the agent
-knows who is asking. Its tool calls show as compact rows, what it makes (an HTML report, a document) opens on a canvas
+session for that agent. A reply that mentions the agent is the next prompt to that session, wrapped with who said it, so
+the agent knows who is asking; a reply that doesn't is people talking, and no agent answers it. Its tool calls show as compact rows, what it makes (an HTML report, a document) opens on a canvas
 beside the thread, and when the work is done it resolves the thread with an outcome you can find first in search.
 
 **Projects hold the work.** A project has its channels, its people, a repository or folder to work on (or nothing yet),

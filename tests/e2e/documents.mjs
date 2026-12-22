@@ -211,7 +211,7 @@ try {
   await a.keyboard.press('Escape')
 
   // --- a Word file, read only (decision 7) ---
-  await a.fill(`${threadView} [data-testid=composer]`, 'And the refund policy, the Word file (canvas:show-word)'); await a.keyboard.press('Enter')
+  await a.fill(`${threadView} [data-testid=composer]`, '@researcher And the refund policy, the Word file (canvas:show-word)'); await a.keyboard.press('Enter')
   await answered(a, 'The refund policy is beside the thread')
   const word = published(thread).at(-1)
   await a.waitForSelector(`${canvas}[data-artifact="${word.artifactId}"] [data-testid=artifact-word-doc] h1:has-text("Refund policy")`)

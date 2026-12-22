@@ -225,6 +225,8 @@ public sealed class ThreadViews
                 busy = c.ExecuteScalar<int>("SELECT COUNT(*) FROM open_turns WHERE thread_id=@rootId AND agent_id=@id", new { rootId, id = a.Id }) > 0,
                 queued = c.ExecuteScalar<int>(Deliveries.QueuedIn, new { agentId = a.Id, stream = $"thread-{rootId}" }),
                 queuedPosts = c.Query<long?>(Deliveries.QueuedPostsIn, new { agentId = a.Id, stream = $"thread-{rootId}" }).Where(p => p is not null).ToList(),
+                // the thread's last post when its last turn here started (null: it had none), for "is told 3 replies are new" under the reply box
+                knowsUpTo = SinceItsLastTurn.UpTo(new ReadContext(c), rootId, a.Id),
                 harnessCommand = JsonSerializer.Deserialize<string[]>(a.HarnessCommand!), runnerHost = a.RunnerHost, ownerId = a.OwnerId,
                 // what a team agent may reach in this task, and why (Connections): its access, and the project's standing access not used yet
                 access = a.IsTeamAgent ? TaskAccessView.Of(c, rootId, a.Id, _kinds) : null,

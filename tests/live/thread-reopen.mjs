@@ -103,9 +103,9 @@ try {
   expect(await r.getAttribute('[data-testid=thread-view] [data-testid=outcome-card]', 'data-state') === 'done', `fixer answered (${clean(said(t)).slice(0, 60)}) and resolved the thread: the outcome card says done`)
   await r.mouse.move(1, 1); await shots(r, 'reopen-1-done')
 
-  // 2. Sam replies in the done thread: fixer's task takes it, and the thread's stream says it reopened, by Sam, because of that reply
+  // 2. Sam mentions fixer in the done thread: fixer's task takes it, and the thread's stream says it reopened, by Sam, because of that reply
   const beforeReply = turnsEnded()
-  await s.fill('[data-testid=thread-view] [data-testid=composer]', 'It still rounds the tax per line on refunds. Reply with exactly one word, in capitals: AGAIN. Do not resolve the thread.')
+  await s.fill('[data-testid=thread-view] [data-testid=composer]', '@fixer It still rounds the tax per line on refunds. Reply with exactly one word, in capitals: AGAIN. Do not resolve the thread.')
   await s.keyboard.press('Enter')
   await until('the thread to reopen', () => stream(t).some(e => e.type === 'ThreadReopened'), 20000)
   const reply = sql(`select id from posts where thread_id=${t} and author_id=${ids.sam} order by id desc limit 1`)[0].id

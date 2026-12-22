@@ -402,11 +402,11 @@ views {
 
   dynamic view replyTeamAgent {
     title 'A reply to a team agent'
-    description 'Rosa replies in a thread whose agent runs in a sandbox.'
-    person -> cowork.web.conversationScreens 'Rosa replies in the thread'
+    description 'Rosa mentions researcher in a thread it is in; it runs in a sandbox.'
+    person -> cowork.web.conversationScreens 'Rosa replies: @researcher …'
     cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'POST /api/channels/{id}/posts'
     cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
-    cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy 'a reply in a thread with a task'
+    cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy 'a reply that mentions researcher'
     cowork.conversation.mentionPolicy -> cowork.agents.tasks.takeReply 'Take reply'
     cowork.agents.tasks.takeReply -> cowork.events 'TaskTookReply'
     cowork.conversation.dispatcher.onPost -> cowork.runners.delivery.sendPrompt 'then pumps'
@@ -755,19 +755,20 @@ views {
   }
 
   dynamic view replyToTask {
-    title 'A later reply in the thread'
-    description 'Sam replies in thread 42 while researcher is working on it.'
-    person -> cowork.web.conversationScreens 'Sam replies in the thread'
+    title 'A later mention in the thread'
+    description 'Sam mentions researcher in thread 42 while it is working on it. A reply that mentions nobody stops at the mention policy: only people get it.'
+    person -> cowork.web.conversationScreens 'Sam replies: @researcher …'
     cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'POST /api/channels/{id}/posts'
     cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
     cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, in thread-42'
-    cowork.events.inlineProjections -> cowork.conversation.mentionPolicy 'a reply in a thread with a task'
+    cowork.events.inlineProjections -> cowork.conversation.mentionPolicy 'a mention of researcher, which has a task here'
     cowork.conversation.mentionPolicy -> cowork.agents.tasks.takeReply 'Take reply'
     cowork.agents.tasks.takeReply -> cowork.agents.grantsView 'does researcher take work from Sam? yes'
     cowork.agents.tasks.takeReply -> cowork.events 'TaskTookReply'
     cowork.runners.delivery.promptsToSend -> cowork.events 'waiting: researcher is mid-turn'
     cowork.conversation.dispatcher.stream -> cowork.events 'TurnEnded'
     cowork.runners.delivery.promptsToSend -> cowork.events 'researcher is idle'
+    cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.soFar 'how many replies are new since its last turn'
     cowork.runners.delivery.sendPrompt -> cowork.runners.runnerHub "Deliver Sam's reply"
     cowork.runners.delivery.sendPrompt -> cowork.events 'TurnStarted, with the exact prompt'
   }
@@ -1074,7 +1075,7 @@ views {
     person -> cowork.web.conversationScreens 'Alex, in the side conversation: did anyone check old orders?'
     cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'a reply in thread 340'
     cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
-    cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy 'a person’s reply in a thread with a task'
+    cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy 'a reply in Alex’s direct message with researcher: no mention needed'
     cowork.conversation.mentionPolicy -> cowork.agents.tasks.takeReply 'Take reply: researcher'
     cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.aboutWrap 'about-thread="212" new-replies="3"'
     cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.sideConversations.lastRead 'posts in 212 after 223: 3'

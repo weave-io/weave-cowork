@@ -275,7 +275,7 @@ try {
     await until('researcher to show the report', async () => { await allowEdits(r); return events('ArtifactPublished', report) >= 1 }, LONG)
     await until("researcher's turn to end", async () => { await allowEdits(r); return events('TurnEnded', report) >= 1 }, LONG)
     await r.waitForSelector('[data-testid=canvas] [data-testid=artifact-frame]', { timeout: 30000 })
-    await say(pr, 'research', 'Nice. Whichever we pick has to do partial refunds, finance asked twice.', report)
+    await say(pr, 'research', '@researcher nice. Whichever we pick has to do partial refunds, finance asked twice.', report)
     await until("researcher's answer to Priya", async () => { await allowEdits(r); return events('TurnEnded', report) >= 2 }, LONG)
     await r.fill('[data-testid=canvas-ask]', 'Add a short recommendation at the top, and a row for what 50,000 refunds a month would cost with each.')
     await r.click('[data-testid=canvas-send]')

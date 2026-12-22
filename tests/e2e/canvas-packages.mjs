@@ -169,7 +169,7 @@ try {
   const moved = cw.sql(`select version, actor_id = ${id('rosa')} from events where type='CanvasStateChanged' and stream_id='canvas-${board}'`)
   expect(moved.length === 1 && moved[0][0] === 2 && moved[0][1] === 1 && await counts(sb) === 'To do 2, Doing 3, Done 1' && await s.getAttribute('[data-testid=canvas]', 'data-version') === '2',
     `Rosa moves "Price page copy for EU customers" to Doing (CanvasStateChanged, version 2, as Rosa), and Sam sees it moved at once: ${await counts(sb)}`)
-  await r.fill(`${threadView} [data-testid=composer]`, 'What moved on the board since you last looked? (canvas:read-board)'); await r.keyboard.press('Enter')
+  await r.fill(`${threadView} [data-testid=composer]`, '@researcher What moved on the board since you last looked? (canvas:read-board)'); await r.keyboard.press('Enter')
   const told = clean(await (await answered(r, 'Since I last read the board')).textContent())
   expect(/version 2, by Rosa: replace \/cards\/0\/column: "doing"/.test(told), `researcher's next cowork_canvas_read says what Rosa moved since its last read: "${told}"`)
 

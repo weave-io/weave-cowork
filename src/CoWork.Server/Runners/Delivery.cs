@@ -127,14 +127,16 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
     private static (string Text, long[] PostIds) PromptOf(IDecisionContext ctx, Deliveries.Row r, MemberRow agent)
     {
         if (r.Text is { } stored) return (stored, r.PostId is { } p ? new[] { p } : Array.Empty<long>());
-        var channel = ctx.Scalar<string>("SELECT c.name FROM channels c JOIN threads t ON t.channel_id=c.id WHERE t.root_id=@t", new { t = r.ThreadId }) ?? "";
+        var (channelId, channel) = ctx.Query<(long, string)>("SELECT c.id, c.name FROM channels c JOIN threads t ON t.channel_id=c.id WHERE t.root_id=@t", new { t = r.ThreadId }).First();
         if (r.ByAgent is { } by)
         {
             var speaker = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@by", new { by }).First();
             var said = ctx.Query<(long Id, string Body)>(@"SELECT p.id, p.body FROM posts p WHERE p.thread_id=@t AND p.author_id=@by AND p.kind='text'
                 AND p.id IN (SELECT json_extract(data,'$.postId') FROM events WHERE stream_id=@s AND type='AgentReplied' AND correlation=@turn) ORDER BY p.id",
                 new { t = r.ThreadId, by, s = $"thread-{r.ThreadId}", turn = r.SaidIn }).ToList();
-            return (Dispatcher.Wrap(speaker.Handle, speaker.DisplayName, false, channel, r.ThreadId, string.Concat(said.Select(x => x.Body))), said.Select(x => x.Id).ToArray());
+            var saidIds = said.Select(x => x.Id).ToArray();
+            return (Dispatcher.Wrap(speaker.Handle, speaker.DisplayName, false, channel, r.ThreadId, string.Concat(said.Select(x => x.Body)),
+                soFar: SinceItsLastTurn.Of(ctx, r.ThreadId, channelId, agent.Id, r.Turn, saidIds)), saidIds);
         }
         var post = ctx.Query<PostRow>("SELECT * FROM posts WHERE id=@id", new { id = r.PostId }).First();
         // an automation's instruction (Automations): it speaks as the automation, for whoever answers for its run
@@ -158,7 +160,7 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
             ? ctx.Scalar<string?>("SELECT t.title FROM threads t JOIN channels c ON c.id=t.channel_id WHERE t.root_id=@id AND c.kind='forum'", new { id = post.Id }) : null;
         var text = (title is not null && title != post.Body ? $"{title}\n\n{post.Body}" : post.Body) + Files.ForTheAgent(files);
         return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, text, QuoteOf(post.Meta), AboutOf(ctx, post, agent.Id),
-            post.ThreadId is null ? ContinuesOf(ctx, post.Id) : null), new[] { post.Id });
+            post.ThreadId is null ? ContinuesOf(ctx, post.Id) : null, SinceItsLastTurn.Of(ctx, r.ThreadId, channelId, agent.Id, r.Turn, [post.Id])), new[] { post.Id });
     }
 
     /// <summary>A filing round as the librarian gets it (AGENTS.md rule 4: say who's speaking): from the project's library, about this round's sources only.</summary>

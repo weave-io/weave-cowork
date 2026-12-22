@@ -66,6 +66,7 @@ export const documentKind: CanvasKindDeclaration = {
       by: firstName(named?.by ?? earlier?.by?.[0] ?? c.openedBy),
       byline: c.archived ? `${sourceWords(d?.source, d?.versions)} · read only: the thread is archived` : sourceWords(d?.source, d?.versions),
       agent: opener?.kind === 'agent' ? opener.handle : 'an agent',
+      madeBy: c.openedBy,
       version: tab.version ?? 0,
       versions,
       body: DocumentView,

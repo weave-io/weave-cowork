@@ -123,13 +123,13 @@ try {
     `opening the card shows Sam the same artifact (${page.artifactId}) in his canvas, and its address says ?a=${page.artifactId}`)
 
   // --- a document and a table, each in its own tab for Rosa, each drawn by its own viewer ---
-  await r.fill(`${threadView} [data-testid=composer]`, 'Now a short review of src/tax.ts, please (canvas:show-document)'); await r.keyboard.press('Enter')
+  await r.fill(`${threadView} [data-testid=composer]`, '@researcher Now a short review of src/tax.ts, please (canvas:show-document)'); await r.keyboard.press('Enter')
   await answered(r, 'The review is beside the thread')
   const doc = published(thread)[1]
   await canvasFor(r, doc.artifactId)
   expect(await r.getAttribute('[data-testid=canvas] [data-testid=artifact-view]', 'data-kind') === 'markdown' && clean(await r.textContent('[data-testid=artifact-doc] h1')) === 'Review of src/tax.ts'
     && await r.locator('[data-testid=artifact-doc] table').count() === 1, 'a markdown document opens in a new tab for Rosa, rendered: its heading, list and table')
-  await r.fill(`${threadView} [data-testid=composer]`, 'And this week\'s refunds as a table (canvas:show-table)'); await r.keyboard.press('Enter')
+  await r.fill(`${threadView} [data-testid=composer]`, '@researcher And this week\'s refunds as a table (canvas:show-table)'); await r.keyboard.press('Enter')
   await answered(r, 'refunds are beside the thread')
   const table = published(thread)[2]
   await canvasFor(r, table.artifactId)
@@ -142,7 +142,7 @@ try {
 
   // --- a plan: researcher opens "Q1 launch" beside the thread, and it opens by itself for Rosa; Sam opens its card; Rosa ticks a step in the
   //     plan's own page and Sam sees it at once; researcher's next read says what she changed ---
-  await r.fill(`${threadView} [data-testid=composer]`, 'Keep a plan for the Q1 launch so Sam and I can tick things off (canvas:open-plan)'); await r.keyboard.press('Enter')
+  await r.fill(`${threadView} [data-testid=composer]`, '@researcher Keep a plan for the Q1 launch so Sam and I can tick things off (canvas:open-plan)'); await r.keyboard.press('Enter')
   await answered(r, 'The plan Q1 launch is beside the thread')
   const [[planStream, planVersion, planId]] = cw.sql(`select stream_id, version, json_extract(data,'$.canvasId') from events where type='CanvasOpened'`)
   plan = planId
@@ -165,12 +165,12 @@ try {
   expect(ticked.length === 1 && ticked[0][0] === 2 && ticked[0][1] === 1 && clean(await sp.textContent('[data-testid=plan-progress]')).startsWith('2 of 4 done')
     && await s.getAttribute('[data-testid=canvas]', 'data-version') === '2',
     'Rosa ticks "Tax rounding" in the plan (CanvasStateChanged, version 2, as Rosa), and Sam sees it ticked at once, at version 2')
-  await r.fill(`${threadView} [data-testid=composer]`, 'What changed in the plan since you last looked? (canvas:read-plan)'); await r.keyboard.press('Enter')
+  await r.fill(`${threadView} [data-testid=composer]`, '@researcher What changed in the plan since you last looked? (canvas:read-plan)'); await r.keyboard.press('Enter')
   const told = clean(await (await answered(r, 'Since I last read the plan')).textContent())
   expect(/version 2, by Rosa: replace \/steps\/1\/done: true/.test(told), `researcher's next cowork_canvas_read says what Rosa changed since its last read: "${told}"`)
 
   // --- Diagram (ships with CoWork): a .mmd file researcher shows is drawn by Diagram's page as its viewer; then a diagram of its own ---
-  await r.fill(`${threadView} [data-testid=composer]`, 'Can you draw the checkout flow? (canvas:show-diagram-file)'); await r.keyboard.press('Enter')
+  await r.fill(`${threadView} [data-testid=composer]`, '@researcher Can you draw the checkout flow? (canvas:show-diagram-file)'); await r.keyboard.press('Enter')
   await answered(r, 'The checkout flow is beside the thread')
   const flow = published(thread)[3]
   expect(flow?.path === 'docs/checkout-flow.mmd' && flow.kind === 'file', `cowork_show: ArtifactPublished for ${flow?.path}, stored as a ${flow?.kind} (its kind never changes)`)
@@ -181,7 +181,7 @@ try {
   const flowCard = cardOf(s, 'Checkout flow'); await flowCard.waitFor()
   expect(clean(await flowCard.locator('[data-testid=kind-chip]').textContent()) === 'mmd' && clean(await flowCard.locator('[data-testid=artifact-meta]').textContent()).startsWith('diagram · v1'),
     `Sam's card says what it is: mmd, ${clean(await flowCard.locator('[data-testid=artifact-meta]').textContent())}`)
-  await r.fill(`${threadView} [data-testid=composer]`, 'And keep a diagram of the refund flow (canvas:open-diagram)'); await r.keyboard.press('Enter')
+  await r.fill(`${threadView} [data-testid=composer]`, '@researcher And keep a diagram of the refund flow (canvas:open-diagram)'); await r.keyboard.press('Enter')
   await answered(r, 'The diagram Refund flow is beside the thread')
   ;[[diagram]] = cw.sql(`select json_extract(data,'$.canvasId') from events where type='CanvasOpened' and json_extract(data,'$.kind')='diagram'`)
   const rdk = await diagramFrame(r, `[data-testid=canvas][data-canvas="${diagram}"] [data-testid=canvas-frame]`)

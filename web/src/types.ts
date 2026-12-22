@@ -69,6 +69,8 @@ export interface ThreadAgent {
   sandbox?: { state: SandboxState; pool: string | null; starts: number; poolOfflineSince?: number | null } | null
   /** the posts (replies) still waiting for this agent in the thread */
   queuedPosts?: number[]
+  /** the thread's last post when this agent's last turn in it started (null: it had none): what came after is new to it */
+  knowsUpTo?: number | null
   /** Pause all agents: who paused this thread's project */
   pausedBy?: string | null
   /** what a team agent's thread has used through the gateway */

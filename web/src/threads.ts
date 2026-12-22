@@ -66,8 +66,8 @@ export function poolWaits(agents: ThreadAgent[]): { marks: Map<number, string>; 
     const mark = waitsForPool ? `Waits for ${s.pool}` : s.state === 'lost' ? 'Waits for a new sandbox' : null
     if (!mark) continue
     for (const id of a.queuedPosts ?? []) marks.set(id, mark)
-    hint ??= waitsForPool ? `${s.pool} is offline. What you send waits and goes to ${a.handle}, in order, when it’s back.`
-      : `${a.handle}’s sandbox can’t come back. What you send waits until someone starts afresh.`
+    hint ??= waitsForPool ? `${s.pool} is offline. What you give ${a.handle} waits, in order, until it’s back.`
+      : `${a.handle}’s sandbox can’t come back. What you give it waits until someone starts afresh.`
   }
   return { marks, hint }
 }

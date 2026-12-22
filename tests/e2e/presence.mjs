@@ -69,7 +69,7 @@ try {
   const [, channel, thread] = /\/c\/(\d+)\/threads\/(\d+)/.exec(new URL(a.url()).pathname)
   await answered(a, 'The spec is beside the thread')
   const spec = published(thread)[0]
-  await a.fill(`${threadView} [data-testid=composer]`, 'And keep a plan for the rollout (canvas:open-plan)'); await a.keyboard.press('Enter')
+  await a.fill(`${threadView} [data-testid=composer]`, '@researcher And keep a plan for the rollout (canvas:open-plan)'); await a.keyboard.press('Enter')
   await answered(a, 'beside the thread (canvas')
   const plan = cw.sql(`select id from canvases where thread_id=${thread} and kind='plan'`)[0][0]
   await a.click(`${canvas} [data-testid=canvas-tab][data-artifact="${spec.artifactId}"]`)

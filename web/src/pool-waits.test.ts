@@ -15,7 +15,7 @@ describe('a pool that goes offline', () => {
   })
   test('above the composer, the thread says what happens to the next message while the pool is offline', () => {
     const { hint } = poolWaits([researcher({ state: 'waiting', pool: 'pool-01', starts: 1, poolOfflineSince: 1 })])
-    expect(hint).toBe('pool-01 is offline. What you send waits and goes to researcher, in order, when it’s back.')
+    expect(hint).toBe('pool-01 is offline. What you give researcher waits, in order, until it’s back.')
   })
   test('a sandbox waiting for room on a pool that is online marks nothing', () => {
     const { marks, hint } = poolWaits([researcher({ state: 'waiting', pool: 'pool-01', starts: 1, poolOfflineSince: null }, [42])])

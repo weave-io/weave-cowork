@@ -89,7 +89,7 @@ try {
 
   // --- Alex asks what its branch changes; the model reads Changes ---
   const reads = toolCalls('cowork_canvas_read').length
-  await a.fill(`${threadView} [data-testid=composer]`, 'Read your Changes canvas and tell me which files your branch changes, with their line counts.')
+  await a.fill(`${threadView} [data-testid=composer]`, '@researcher Read your Changes canvas and tell me which files your branch changes, with their line counts.')
   await a.keyboard.press('Enter')
   await until('researcher\'s second turn to end', () => turnsEnded() >= 2)
   const later = toolCalls('cowork_canvas_read').slice(reads)
@@ -102,7 +102,7 @@ try {
   const port = await new Promise(res => { const srv = net.createServer().listen(0, '127.0.0.1', () => { const p = srv.address().port; srv.close(() => res(p)) }) })
   devPort = port
   const turns = turnsEnded()
-  await a.fill(`${threadView} [data-testid=composer]`, `Write shop/index.html, a small checkout page titled "Lumen shop" with a desk lamp for $48. Then serve it in the background from your workspace with exactly this command: nohup python3 -m http.server ${port} --bind 127.0.0.1 --directory shop > /dev/null 2>&1 & and once it's running, open a preview of it beside this thread with CoWork's canvas tools.`)
+  await a.fill(`${threadView} [data-testid=composer]`, `@researcher Write shop/index.html, a small checkout page titled "Lumen shop" with a desk lamp for $48. Then serve it in the background from your workspace with exactly this command: nohup python3 -m http.server ${port} --bind 127.0.0.1 --directory shop > /dev/null 2>&1 & and once it's running, open a preview of it beside this thread with CoWork's canvas tools.`)
   await a.keyboard.press('Enter')
   await until('researcher\'s third turn to end', () => turnsEnded() >= turns + 1)
   const pv = events('CanvasOpened').map(([, , d]) => JSON.parse(d)).find(d => d.kind === 'preview')
@@ -113,7 +113,7 @@ try {
   ok(`it said: "${await lastAnswer()}"`)
   await a.screenshot({ path: `${SHOTS}preview.png` })
   const previewReads = toolCalls('cowork_canvas_read').length
-  await a.fill(`${threadView} [data-testid=composer]`, 'Read your preview canvas and tell me whether the page is up, with its status code and title.')
+  await a.fill(`${threadView} [data-testid=composer]`, '@researcher Read your preview canvas and tell me whether the page is up, with its status code and title.')
   await a.keyboard.press('Enter')
   await until('researcher\'s fourth turn to end', () => turnsEnded() >= turns + 2)
   expect(toolCalls('cowork_canvas_read').slice(previewReads).some(([refused]) => !refused), 'the model read the preview')

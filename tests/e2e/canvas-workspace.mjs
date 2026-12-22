@@ -67,8 +67,9 @@ async function previewFrame(p) {
 const pane = (p) => `[data-testid=canvas][data-canvas="${changes}"] [data-testid=changes]`
 /** The files Changes lists, in order. */
 const files = (p) => p.$$eval(`${pane(p)} [data-testid=changes-file]`, ls => ls.map(l => l.getAttribute('data-path')))
+// a reply gives researcher the work only when it mentions it
 async function reply(p, text, words) {
-  await p.fill(`${threadView} [data-testid=composer]`, text); await p.keyboard.press('Enter')
+  await p.fill(`${threadView} [data-testid=composer]`, `@researcher ${text}`); await p.keyboard.press('Enter')
   return clean(await (await answered(p, words)).textContent())
 }
 

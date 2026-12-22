@@ -96,7 +96,7 @@ try {
   expect(moved.length === 1, `Alex moves "${clean(await card.locator('.t').textContent())}" on from ${was} (CanvasStateChanged, version ${moved[0]?.[1]})`)
   await a.screenshot({ path: `${SHOTS}moved.png` })
   const reads = toolCalls('cowork_canvas_read').length
-  await a.fill(`${threadView} [data-testid=composer]`, 'I just moved a card on the board. Read it and tell me what moved since you last read it.')
+  await a.fill(`${threadView} [data-testid=composer]`, '@researcher I just moved a card on the board. Read it and tell me what moved since you last read it.')
   await a.keyboard.press('Enter')
   await until('researcher\'s second turn to end', () => turnsEnded() >= 2)
   const later = toolCalls('cowork_canvas_read').slice(reads)

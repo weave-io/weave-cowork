@@ -62,16 +62,16 @@ public class DirectAgentTests
     }
 
     [Fact]
-    public async Task Reply_BySomeoneOtherThanItsOwner_InAGroupThread_IsNotTakenAsDirect()
+    public async Task Reply_ThatMentionsIt_BySomeoneOtherThanItsOwner_InAGroupThread_IsRefusedAsDirect()
     {
         await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
         var group = await Start(w.Alex, new { memberIds = new[] { w.Rosa.Id, w.Reviewer.AgentId } });
         var thread = await Posts(w.Alex, group, "@reviewer which of our tests are slowest?");
         await w.Reviewer.NextDelivery();
 
-        await w.Rosa.Post(group, "and the cart test?", thread);
+        await w.Rosa.Post(group, "@reviewer and the cart test?", thread);
 
-        Assert.Equal("direct", w.App.Events("ReplyNotTaken").Single().Data.GetProperty("reason").GetString());
+        Assert.Equal("direct", w.App.Events("WorkRefused").Single().Data.GetProperty("reason").GetString());
     }
 
     [Fact]

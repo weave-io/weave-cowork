@@ -7,7 +7,8 @@ using static CoWork.Server.Tests.Conversation.ThreadQueries;
 
 namespace CoWork.Server.Tests.Agents;
 
-/// <summary>A reply to a done thread reopens it (thread archive, slice 2): the decision that takes the reply records ThreadReopened in the
+/// <summary>A reply that mentions an agent reopens a done thread (thread archive, slice 2; one that mentions nobody leaves it done, 22 December
+/// 2026): the decision that takes the reply records ThreadReopened in the
 /// thread's stream, caused by that reply, and only ThreadReopened reopens it. A stream stored before this change, where a reply reopened the
 /// thread with no event, still reads as reopened.</summary>
 public class ReplyReopensTests
@@ -40,7 +41,7 @@ public class ReplyReopensTests
     {
         await using var t = await ReviewerResolvedRosasThread();
 
-        await t.W.Sam.Post(t.W.Channel, "it still rounds the tax per line", t.Thread);
+        await t.W.Sam.Post(t.W.Channel, "@reviewer it still rounds the tax per line", t.Thread);
 
         Assert.Single(t.Reopened);
     }
@@ -50,7 +51,7 @@ public class ReplyReopensTests
     {
         await using var t = await ReviewerResolvedRosasThread();
 
-        await t.W.Sam.Post(t.W.Channel, "it still rounds the tax per line", t.Thread);
+        await t.W.Sam.Post(t.W.Channel, "@reviewer it still rounds the tax per line", t.Thread);
 
         Assert.Equal(t.W.Sam.Id, t.Reopened.Single().ActorId);
     }
@@ -60,7 +61,7 @@ public class ReplyReopensTests
     {
         await using var t = await ReviewerResolvedRosasThread();
 
-        var reply = (await t.W.Sam.Post(t.W.Channel, "it still rounds the tax per line", t.Thread)).GetProperty("id").GetInt64();
+        var reply = (await t.W.Sam.Post(t.W.Channel, "@reviewer it still rounds the tax per line", t.Thread)).GetProperty("id").GetInt64();
 
         var took = t.W.App.Events("TaskTookReply").Single(e => e.Long("postId") == reply);
         Assert.Equal(took.Position, t.Reopened.Single().Causation);
@@ -71,7 +72,7 @@ public class ReplyReopensTests
     {
         await using var t = await ReviewerResolvedRosasThread();
 
-        await t.W.Sam.Post(t.W.Channel, "it still rounds the tax per line", t.Thread);
+        await t.W.Sam.Post(t.W.Channel, "@reviewer it still rounds the tax per line", t.Thread);
 
         Assert.Equal($"{{\"threadId\":{t.Thread}}}", t.Reopened.Single().Data.GetRawText());
     }
@@ -84,7 +85,7 @@ public class ReplyReopensTests
         await w.Reviewer.NextDelivery();
         await w.Reviewer.End(thread);
 
-        await w.Sam.Post(w.Channel, "it still rounds the tax per line", thread);
+        await w.Sam.Post(w.Channel, "@reviewer it still rounds the tax per line", thread);
 
         Assert.Empty(w.App.Events("ThreadReopened"));
     }
@@ -98,21 +99,31 @@ public class ReplyReopensTests
         await Resolve(w.App, w.Reviewer, thread, "Rounding fixed");
         await w.Reviewer.End(thread);
 
-        await w.Sam.Post(w.Channel, "it still rounds the tax per line", thread);
+        await w.Sam.Post(w.Channel, "@reviewer it still rounds the tax per line", thread);
 
         Assert.Equal((0, "done"), (w.App.Events("ThreadReopened").Count, await ThreadStatusReader.StateOf(w.Rosa, thread)));
+    }
+
+    [Fact]
+    public async Task Reply_ToADoneThread_ThatMentionsNobody_LeavesItDone()
+    {
+        await using var t = await ReviewerResolvedRosasThread();
+
+        await t.W.Sam.Post(t.W.Channel, "Thanks Rosa, I'll tell finance", t.Thread);
+
+        Assert.Equal((0, "done"), (t.Reopened.Count, t.TaskState));
     }
 
     [Fact]
     public async Task Edit_ThatTellsTheAgentInADoneThread_RecordsThreadReopened()
     {
         await using var t = await ReviewerResolvedRosasThread();
-        var reply = (await t.W.Rosa.Post(t.W.Channel, "thanks", t.Thread)).GetProperty("id").GetInt64();
+        var reply = (await t.W.Rosa.Post(t.W.Channel, "@reviewer thanks", t.Thread)).GetProperty("id").GetInt64();
         await t.W.Reviewer.NextDelivery();
         await Resolve(t.W.App, t.W.Reviewer, t.Thread, "Rounding fixed, thanked");
         await t.W.Reviewer.End(t.Thread);
 
-        (await t.W.Rosa.Http.PutAsJsonAsync($"/api/posts/{reply}", new { body = "thanks, but the tax still rounds per line" })).EnsureSuccessStatusCode();
+        (await t.W.Rosa.Http.PutAsJsonAsync($"/api/posts/{reply}", new { body = "@reviewer thanks, but the tax still rounds per line" })).EnsureSuccessStatusCode();
 
         Assert.Equal(2, t.Reopened.Count);
     }
@@ -123,7 +134,7 @@ public class ReplyReopensTests
         await using var t = await ReviewerResolvedRosasThread();
         await t.W.Reviewer.DisposeAsync();          // its runner is offline: the prompt waits, and the task with it
 
-        await t.W.Sam.Post(t.W.Channel, "it still rounds the tax per line", t.Thread);
+        await t.W.Sam.Post(t.W.Channel, "@reviewer it still rounds the tax per line", t.Thread);
 
         Assert.Equal("accepted", t.TaskState);
     }
@@ -167,7 +178,7 @@ public class ReplyReopensTests
     {
         await using var t = await ReviewerResolvedRosasThread();
         await t.W.Reviewer.DisposeAsync();
-        await t.W.Sam.Post(t.W.Channel, "it still rounds the tax per line", t.Thread);
+        await t.W.Sam.Post(t.W.Channel, "@reviewer it still rounds the tax per line", t.Thread);
 
         StoreOf(t.W.App).RebuildProjections();
 

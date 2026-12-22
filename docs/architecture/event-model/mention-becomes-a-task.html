@@ -63,7 +63,7 @@
 <header style="display:grid;gap:10px">
   <span class="eyebrow">Event model · agreed 13 December 2026 · built 15 December 2026 (#159, #167, #173 and the PR that applied the rest to the model)</span>
   <h1>A mention becomes a task</h1>
-  <p class="lede">Rosa mentions @researcher in #checkout-app, through to researcher's first prompt and Rosa reading its answer. Time runs left to right. Screens and automations are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model was <code>proposals/tasks-from-mentions.c4</code>, now applied: its flows are in <code>views.c4</code> (A mention becomes a task, A mention the agent refuses, A later reply in the thread, and the static view Tasks: who decides what).</p>
+  <p class="lede">Rosa mentions @researcher in #checkout-app, through to researcher's first prompt and Rosa reading its answer. Time runs left to right. Screens and automations are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model was <code>proposals/tasks-from-mentions.c4</code>, now applied: its flows are in <code>views.c4</code> (A mention becomes a task, A mention the agent refuses, A later mention in the thread, and the static view Tasks: who decides what).</p>
 </header>
 
 <section>
@@ -136,7 +136,7 @@
     ['e6', 'event', 5, row.conv1, 'ThreadStarted', 'thread-42 · root 42, started by Rosa'],
     ['e6b', 'event', 5, row.conv2, 'AgentJoinedThread', 'thread-42 · researcher'],
 
-    ['c7', 'command', 6, row.mid, 'Take reply', "Rosa's post is the first prompt; later replies too"],
+    ['c7', 'command', 6, row.mid, 'Take reply', "Rosa's post is the first prompt; later mentions too"],
     ['e7', 'event', 6, row.ag1, 'TaskTookReply', 'points at post 42, no copy of its text'],
     ['e7b', 'event', 6, row.ag2, 'ReplyNotTaken', 'the grant, or 3 agent turns without a person', W, 64, true],
 

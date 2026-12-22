@@ -102,7 +102,7 @@ public class AgentLoopTests
     {
         await using var w = await ThreeAgentToAgentTurns();
 
-        await w.W.Alex.Post(w.W.Channel, "ok carry on", w.Thread);
+        await w.W.Alex.Post(w.W.Channel, "@reviewer ok carry on", w.Thread);
 
         Assert.NotNull(await w.Reviewer.NextDelivery());
     }

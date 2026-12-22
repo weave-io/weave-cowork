@@ -8,12 +8,12 @@ namespace CoWork.Server.Tests.Agents;
 /// turn ends.</summary>
 public class TurnQueueTests
 {
-    /// <summary>Alex asks reviewer something; its turn is running (delivered, not ended) when Rosa replies "second".</summary>
+    /// <summary>Alex asks reviewer something; its turn is running (delivered, not ended) when Rosa asks it "second".</summary>
     static async Task<long> ARosaReplyWhileReviewersTurnRuns(PersonalAgentWorld w)
     {
         var thread = (await w.Alex.Post(w.Channel, "@reviewer first")).GetProperty("id").GetInt64();
         await w.Reviewer.NextDelivery();
-        await w.Rosa.Post(w.Channel, "second", thread);
+        await w.Rosa.Post(w.Channel, "@reviewer second", thread);
         return thread;
     }
 
@@ -46,6 +46,6 @@ public class TurnQueueTests
 
         await w.Reviewer.End(thread);
 
-        Assert.Contains(">second<", (await w.Reviewer.NextDelivery()).Text);
+        Assert.Contains(">@reviewer second<", (await w.Reviewer.NextDelivery()).Text);
     }
 }

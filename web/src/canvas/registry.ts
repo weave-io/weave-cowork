@@ -33,9 +33,10 @@ export interface CanvasAction { testid: string; label: string; icon: Component; 
 /** What the canvas host shows for one tab, from its kind: the toolbar, the body and what the ask box quotes. */
 export interface CanvasView {
   title: string
-  /** who made the version shown, and the agent "Ask … to change this…" asks */
+  /** who made the version shown, and who "Ask … to change this…" names: whoever made the canvas (`madeBy`, a member's id) when it's an agent */
   by: string
   agent: string
+  madeBy: number
   version: number
   /** the version picker's entries (./history): the canvas now, its named versions and the versions its changes were grouped into */
   versions: VersionEntry[]
@@ -54,8 +55,9 @@ export interface CanvasView {
   /** what it waits for, in place of the byline, with a ring ("forge-service offline") */
   offline?: string
   /** the ask box's words, for a kind that says more than "Ask … to change this…": its placeholder, a line over it that says what the reply
-   *  quotes ("Quoting Retry flow as it is now · **3 selected:** 2 stickies and Retry in 1 h"), and the words under it */
-  ask?: { placeholder: string; line?: { lead: string; strong: string; rest: string } | null; under: string }
+   *  quotes ("Quoting Retry flow as it is now · **3 selected:** 2 stickies and Retry in 1 h"), and what goes with the reply, for the words under
+   *  it ("with the parts you selected"; '' for nothing to say) */
+  ask?: { placeholder: string; line?: { lead: string; strong: string; rest: string } | null; goesWith: string }
   /** more in the canvas's ⋯ menu, for this kind ("Show who wrote what") */
   menu?: { testid: string; label: string; run: () => unknown }[]
 }
