@@ -1,6 +1,6 @@
 # Agents answer only when mentioned: a thread works like a channel
 
-**Status:** agreed · **Contexts:** Conversation, Agents, Runners · **Updated:** 2026-12-22
+**Status:** built (#PRNUM) · **Contexts:** Conversation, Agents, Runners · **Updated:** 2026-12-22
 
 **In one line:** in a thread, an agent gets a reply only if the reply mentions it, so people can talk to each other there
 without an agent answering.
@@ -49,6 +49,23 @@ Its reply box is live.
 Unchanged: an edit that adds a mention gives the work; an agent's mention of another agent, with at most 3 agent turns in
 a row; ✅ and 🛑; answering an ask.
 
+## As built
+
+- **The mention policy** (`Dispatcher.MentionPolicy`) gives a reply only to the agents it mentions. In a direct message between
+  one person and one agent (`Dispatcher.OnlyAgentIn`), a side conversation included, every message counts as mentioning it, so
+  a reply there gets 👀 too, and a refusal its private line.
+- **What a mention says** (`SinceItsLastTurn`): `new-replies="3"` and `this-thread="…"` on `<cowork-message>`, for a person's
+  mention and another agent's. New means: by someone else, posted since the agent's last turn there started, so what people said
+  while it worked counts. An ask's answer or an edit it was told about doesn't say how much is new, so it doesn't count as having
+  told it. A direct message with one agent has no such line: it gets every reply.
+- **Under the reply box** (`WhoGetsThis.vue`): "Only people get this. Give it to @fixer", "fixer gets this, and is told 3 replies
+  are new in the thread", "fixer gets this when it finishes". The server's count and the line's are the same (`knowsUpTo`).
+- **Under a canvas:** the mention is the agent's that made the canvas; for one a person opened (a document, a whiteboard), Turn
+  into's default agent. Words that already mention an agent are posted as typed. In a thread with no agent they go to people only.
+- **Editing a reply** offers "Tell fixer about the change" only when fixer was given that reply.
+- **Not done:** the line doesn't know whom an agent takes work from. When it takes work only from its owner, someone else still sees
+  "fixer gets this", and the private line tells them it didn't, as in a channel.
+
 ## New words
 
 None.
@@ -73,3 +90,4 @@ The user, 22 December 2026. The code: `src/CoWork.Server/Dispatcher.cs` (`Mentio
 
 - 2026-12-22 · prototype · the user set the rule; prototype and the four unknowns put to the user.
 - 2026-12-22 · agreed · the user answered all four; to be built in its own session.
+- 2026-12-22 · built · in #PRNUM.

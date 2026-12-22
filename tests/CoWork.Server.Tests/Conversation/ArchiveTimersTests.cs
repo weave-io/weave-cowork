@@ -100,7 +100,7 @@ public class ArchiveTimersTests
     public async Task Run_ADoneThreadReopenedByAReply_LeavesItUntilItIsQuietFor30Days()
     {
         await using var t = await ADoneThread();
-        await t.W.Rosa.Post(t.W.Channel, "it still rounds the tax per line", t.Thread);
+        await t.W.Rosa.Post(t.W.Channel, "@reviewer it still rounds the tax per line", t.Thread);
         await t.W.Reviewer.NextDelivery();
         await TurnEnds(t.W, t.Thread);
 

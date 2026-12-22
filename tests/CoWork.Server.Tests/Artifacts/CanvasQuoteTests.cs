@@ -25,7 +25,7 @@ public class CanvasQuoteTests
     {
         await using var t = await APlanOpenedAndTheTurnEnded();
 
-        var reply = await RosaQuotesThePlan(t, "add a step for the refunds", t.Thread);
+        var reply = await RosaQuotesThePlan(t, "@researcher add a step for the refunds", t.Thread);
 
         var quote = (await reply.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("meta").GetProperty("quote");
         Assert.Equal((1L, "plan", "Q1 launch", 1), (quote.GetProperty("canvasId").GetInt64(), quote.GetProperty("kind").GetString(), quote.GetProperty("title").GetString(), quote.GetProperty("version").GetInt32()));
@@ -36,10 +36,10 @@ public class CanvasQuoteTests
     {
         await using var t = await APlanOpenedAndTheTurnEnded();
 
-        (await RosaQuotesThePlan(t, "add a step for the refunds", t.Thread)).EnsureSuccessStatusCode();
+        (await RosaQuotesThePlan(t, "@researcher add a step for the refunds", t.Thread)).EnsureSuccessStatusCode();
 
         Assert.Contains("canvas=\"1\" kind=\"plan\" title=\"Q1 launch\" version=\"1\" about=\"a reply about the plan beside the thread, as it was at version 1; " +
-            "read it with cowork_canvas_read and change it with cowork_canvas_write\">add a step for the refunds</cowork-message>", (await t.Box.NextDelivery()).Text);
+            "read it with cowork_canvas_read and change it with cowork_canvas_write\">@researcher add a step for the refunds</cowork-message>", (await t.Box.NextDelivery()).Text);
     }
 
     [Fact]

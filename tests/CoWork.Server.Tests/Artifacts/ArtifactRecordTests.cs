@@ -21,7 +21,7 @@ public class ArtifactRecordTests
         await t.Box.End();
         await Wait.Until(() => t.W.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn");
         (await t.W.Rosa.Http.PostAsJsonAsync($"/api/channels/{t.W.Channel}/posts",
-            new { body = "add the cost for 50,000 refunds a month", threadId = t.Thread, quote = new { artifactId = 1, version = 1 } })).EnsureSuccessStatusCode();
+            new { body = "@researcher add the cost for 50,000 refunds a month", threadId = t.Thread, quote = new { artifactId = 1, version = 1 } })).EnsureSuccessStatusCode();
         await t.Box.NextDelivery();
         await ShowPage(t, "<p>50,000 refunds a month: €40</p>");
         return t;

@@ -27,7 +27,8 @@ import VersionPicker from './VersionPicker.vue'
 
 // The canvas host beside a thread's full view (mockup A), one for every canvas kind: a tab per open canvas (its identity is kind + id), its
 // version picker, full screen, its own page, copy link, close; and "Ask … to change this…", which posts the person's reply in the thread
-// quoting what they're looking at, with the mention of the agent that made it (an agent gets only what mentions it). The tab's canvas kind (@/canvas) gives its title, chip, body, its own buttons (an artifact's Download and
+// quoting what they're looking at, with the mention of the agent that made it (an agent gets only what mentions it).
+// The tab's canvas kind (@/canvas) gives its title, chip, body, its own buttons (an artifact's Download and
 // Redact) and what a reply quotes; a frame kind's view may put words in the ask box and mark its tab (./bridge). On a phone it fills the
 // screen, with a back button. Presence and follow (writing together, slice 1) work the same on every kind: faces in the header, dots on the
 // tabs, and around the body (PresenceStage) pills, ticks, the follow bar and its frame; "Bring everyone here" is in the ⋯ menu.
