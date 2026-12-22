@@ -112,6 +112,16 @@ public static partial class Api
                 canGoOffTheRecord = OffTheRecord.May(new ReadContext(c), rootId, Me(ctx)) });
         });
 
+        // the post a cite names ("[post 221]"): where it is, who wrote it and when, never what it says. The same answer for one that isn't there and
+        // one this person can't see, so a cite of a post in a private channel gives nothing away
+        authed.MapGet("/posts/{id:long}", (long id, HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            return Q.Post(c, id) is { } p && Access.CanSee(c, p.ChannelId, Me(ctx))
+                ? Results.Ok(new { id = p.Id, channelId = p.ChannelId, threadId = p.ThreadId, authorId = p.AuthorId, createdAt = p.CreatedAt })
+                : Err(404, "No such message.");
+        });
+
         // edit a message (everyday conversation, slice 3): only its author, only a message; the agents it was given to are told unless tellAgents is false
         authed.MapPut("/posts/{id:long}", async (long id, EditBody b, HttpContext ctx, Db db, Dispatcher d) =>
         {

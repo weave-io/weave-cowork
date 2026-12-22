@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { GitBranch, RotateCcw } from 'lucide-vue-next'
 import type { Post } from '../types'
 import { memberById, store } from '../store'
 import { post as postApi } from '../api'
 import { renderBody } from '../render'
+import { citeClicked, renderCites } from '../cites'
+import { aboutOf } from '../sideConversations'
 import { handles } from '../store'
 import { Button } from '@/components/ui/button'
 import MemberAvatar from './MemberAvatar.vue'
@@ -15,7 +18,10 @@ import AgentBadge from './AgentBadge.vue'
 const props = defineProps<{ post: Post }>()
 const m = computed(() => props.post.meta ?? {})
 const author = computed(() => memberById(props.post.authorId))
-const summary = computed(() => renderBody(m.value.summary ?? '', handles.value))
+// the summary is the agent's: the posts it cites are chips, as in its answers
+const router = useRouter()
+const about = computed(() => aboutOf(props.post)?.threadId ?? null)
+const summary = computed(() => renderCites(m.value.summary ?? '', about.value, text => renderBody(text, handles.value)))
 function duration(ms: number) {
   const s = Math.round(ms / 1000)
   if (s < 60) return `${s} s`
@@ -48,7 +54,7 @@ const archived = computed(() => store.feed.thread?.rootId === props.post.threadI
       <div class="flex flex-wrap items-baseline gap-[7px]"><b class="text-[13.5px] font-semibold">{{ author?.displayName }}</b><AgentBadge v-if="author?.kind === 'agent'" /></div>
       <div class="mt-1 grid max-w-[560px] gap-2 rounded-card border px-3.5 py-3 text-[13.5px]" style="border-color: color-mix(in srgb, var(--complete) 40%, var(--border)); background: var(--card-bg)" data-testid="outcome-card" :data-state="m.state">
         <div class="flex flex-wrap items-center gap-2"><span class="status-pill" :class="m.state === 'reopened' ? 'starting' : 'done'">{{ m.state === 'reopened' ? 'reopened' : 'done' }}</span><b data-testid="outcome-title">{{ m.title }}</b></div>
-        <div class="body outcome-summary" data-testid="outcome-summary" v-html="summary" />
+        <div class="body outcome-summary" data-testid="outcome-summary" v-html="summary" @click="citeClicked($event, router, about)" />
         <div v-if="signalLine" class="text-[12.5px] text-muted" data-testid="outcome-signal">{{ signalLine }}</div>
         <div v-if="branch" class="grid grid-cols-[13px_minmax(0,1fr)] items-start gap-x-2 text-[12.5px]" data-testid="outcome-branch">
           <GitBranch :size="13" class="mt-[3px] text-muted" aria-hidden="true" />

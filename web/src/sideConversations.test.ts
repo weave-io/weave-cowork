@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { aboutChip, aboutOf, bannerOf, chipsInto, citesOf, inPickerOrder, linesAt, newForTheThreadTab, pickerLine, placeCards, projectFor, readLine, side, withDraft, type ReplyDraft, type SideConversation, type TalkableAgent } from './sideConversations'
+import { aboutChip, aboutOf, bannerOf, inPickerOrder, linesAt, newForTheThreadTab, pickerLine, placeCards, projectFor, readLine, side, withDraft, type ReplyDraft, type SideConversation, type TalkableAgent } from './sideConversations'
 import { store } from './store'
 import type { Member, Post } from './types'
 
@@ -47,28 +47,6 @@ describe('where a side conversation’s agent works', () => {
 
   it('is no project for a personal agent: its own direct message', () => {
     expect(projectFor(researcher, checkoutApp.id)).toBeNull()
-  })
-})
-
-describe('cites in an agent’s answer', () => {
-  it('marks where each cite stands, so the sentence around it keeps reading', () => {
-    expect(citesOf('[Post 3] identifies that the export re-derives VAT.').text).toBe('\uE0003\uE001 identifies that the export re-derives VAT.')
-  })
-
-  it('lists each post it cites once, in the order first cited', () => {
-    expect(citesOf('Sam said so [post 221]. Rosa asked [post 223] and fixer agreed [post 221].').ids).toEqual([221, 223])
-  })
-
-  it('reads the spellings models write besides [post 221]', () => {
-    expect(citesOf('One [post:221], two [Post #223].').ids).toEqual([221, 223])
-  })
-
-  it('leaves an answer that cites nothing as it is', () => {
-    expect(citesOf('In plain words: refunds will match the cart.')).toEqual({ text: 'In plain words: refunds will match the cart.', ids: [] })
-  })
-
-  it('puts a chip where each cite was in the rendered answer', () => {
-    expect(chipsInto('<p>\uE0003\uE001 identifies it.</p>', id => `<button data-cite="${id}"></button>`)).toBe('<p><button data-cite="3"></button> identifies it.</p>')
   })
 })
 

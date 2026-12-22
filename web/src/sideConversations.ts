@@ -3,7 +3,6 @@ import type { Router } from 'vue-router'
 import { get, post } from './api'
 import type { Post } from './types'
 import { threadPath } from './threads'
-import { avatarColor } from './avatarColors'
 import { memberById, store } from './store'
 import { side, drafts, type PendingSide, type ReplyDraft, type SideConversation, type SideRead } from './sideState'
 
@@ -57,34 +56,6 @@ export async function loadLatestSides() {
   } catch { /* signed out */ }
 }
 
-/** A cite in an agent's answer: the id of a post it read, as cowork_read_channel says to write it ("[post 221]"). A few spellings models use too. */
-const CITE = /\[post[\s:#]*(\d+)\]/gi
-/** Where a cite was, in the text that gets rendered: characters markdown and sanitising leave alone, which the chip then replaces. */
-const MARK = /\uE000(\d+)\uE001/g
-
-/** An answer's text with each cite marked where it stands (the sentence around it keeps reading), and the posts it cites, each once, in order. */
-export function citesOf(body: string): { text: string; ids: number[] } {
-  const ids: number[] = []
-  const text = body.replace(CITE, (_m, id: string) => { const n = Number(id); if (!ids.includes(n)) ids.push(n); return `\uE000${n}\uE001` })
-  return { text, ids }
-}
-
-/** The rendered answer with a chip where each cite was. `chip` gives a chip's own safe HTML. */
-export const chipsInto = (html: string, chip: (id: number) => string) => html.replace(MARK, (_m, id: string) => chip(Number(id)))
-
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-/** A cite as a chip, in place in the answer (side conversations, slice 3): who wrote the post and when, from the thread it's about; a button that
- * opens it (PostItem listens for clicks on [data-cite]). A post the page can't find says only its id. */
-export function citeChip(id: number, threadId: number, who: (authorId: number) => { id: number; kind: string; displayName: string } | undefined, time: (at: number) => string): string {
-  const t = aboutThread(threadId)
-  const p = t && t !== 'gone' ? t.posts.find(x => x.id === id) : undefined
-  const a = p ? who(p.authorId) : undefined
-  const label = p ? `${a?.displayName ?? 'Someone'} · ${time(p.createdAt)}` : `post ${id}`
-  const initials = (a?.displayName ?? '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase()
-  const face = a ? `<span class="cite-face${a.kind === 'agent' ? ' agent' : ''}" style="background:${avatarColor(a.id)}" aria-hidden="true">${esc(initials)}</span>` : ''
-  return `<button type="button" class="cite" data-cite="${id}" title="Open it in the thread">${face}${esc(label)}</button>`
-}
-
 /** The banner at the top of a side conversation: who sees it, and, when the agent isn't in the thread's channel, that it reads this one thread
  * because the person can (and, for a personal agent, where the thread's text goes). */
 export function bannerOf(agent: string, channel: string, inChannel: boolean, personal: boolean): { lead: string; rest: string; outside: boolean } {
@@ -126,6 +97,13 @@ export async function sendFirst(about: SideAbout, text: string, clientId: string
   void loadLatestSides()
 }
 
+/** Scrolls to a post on screen and lights it for a moment. */
+export function lightPost(el: HTMLElement) {
+  document.querySelectorAll('[data-focused]').forEach(x => { x.removeAttribute('data-focused'); x.classList.remove('post-flash') })
+  el.scrollIntoView({ block: 'center' }); el.setAttribute('data-focused', 'true'); el.classList.add('post-flash')
+  setTimeout(() => el.classList.remove('post-flash'), 2500)
+}
+
 /** Lights a post in the Thread tab for a moment (a cite, or "Open the thread" on the about card). */
 export function flashPost(postId: number) {
   showTab('thread')
@@ -133,9 +111,7 @@ export function flashPost(postId: number) {
   const look = () => {
     const el = document.querySelector<HTMLElement>(`[data-testid=thread-panel] [data-post="${postId}"], [data-testid=thread-view] [data-post="${postId}"]`)
     if (!el) { if (++tries < 40) setTimeout(look, 50); return }
-    document.querySelectorAll('[data-focused]').forEach(x => { x.removeAttribute('data-focused'); x.classList.remove('post-flash') })
-    el.scrollIntoView({ block: 'center' }); el.setAttribute('data-focused', 'true'); el.classList.add('post-flash')
-    setTimeout(() => el.classList.remove('post-flash'), 2500)
+    lightPost(el)
   }
   requestAnimationFrame(() => requestAnimationFrame(look))
 }

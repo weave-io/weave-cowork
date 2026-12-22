@@ -532,6 +532,22 @@ def read_pr(turn):
     status = re.search(r'"status":"(\w+)"', text); version = re.search(r"version (\d+)", text)
     turn.say(f"Pull request 42 is {status[1] if status else 'unknown'}, says forge-service (version {version[1] if version else '?'}).")
 
+# ---- cites: posts it used, by id, as cowork_read_channel says to write them (cites.mjs); the prompt names them: "posts 5, 8, 12" ----
+
+def posts_named(turn):
+    return re.search(r"posts (\d+(?:, \d+)*)", turn.prompt)[1].split(", ")
+
+@scenario("cite")
+def cite(turn):
+    said, agreed, signed = posts_named(turn)
+    turn.say(f"Finance calls the October cut-over HERON [post {said}]. Payments agreed to the date [post {agreed}], and the budget is signed off [post {signed}].")
+
+@scenario("resolve-citing")
+def resolve_citing(turn):
+    said = posts_named(turn)[0]
+    text, error = turn.tool("cowork_resolve_thread", {"title": "Finance calls the cut-over HERON", "summary": f"The October cut-over is HERON in finance's words [post {said}]."})
+    if error: turn.say(f"I couldn't resolve it: {text}")
+
 
 # ---- the ACP side ----
 

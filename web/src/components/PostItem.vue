@@ -22,7 +22,8 @@ import { Pin, CircleStop } from 'lucide-vue-next'
 import { stoppedLineDetail } from '../sandbox-stopped'
 import TalkPrivatelyPicker from './threads/TalkPrivatelyPicker.vue'
 import AboutCard from './threads/AboutCard.vue'
-import { aboutOf, chipsInto, citeChip, citesOf, openAbout } from '../sideConversations'
+import { aboutOf } from '../sideConversations'
+import { citeClicked, renderCites } from '../cites'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { MessageSquareLock } from 'lucide-vue-next'
 import { toast } from '../toast'
@@ -58,11 +59,12 @@ const author = computed(() => authorById(props.post.authorId))
 // a service's post says which job it came from ("from deploy.yml on main"), from what its token said
 const from = computed(() => author.value?.kind === 'service' ? fromLine(meta.value.service) : null)
 const time = computed(() => formatTime(props.post.createdAt))
-// an agent's answer in a side conversation (slice 3): the posts it cites ("[post 221]") come out of its text and show as chips under it
-const sideAbout = computed(() => authorById(props.post.authorId)?.kind === 'agent' ? aboutOf(props.post) : null)
+// an agent's answer: the posts it cites ("[post 221]") show as chips in it that open them; in a side conversation, first in the thread it's about
+const byAgent = computed(() => authorById(props.post.authorId)?.kind === 'agent')
+const sideAbout = computed(() => byAgent.value ? aboutOf(props.post) : null)
 // an agent's post in a thread with a whiteboard (whiteboard slice 2): the parts it cites ("[b2]") show as chips that take you to them on the board
 const boardThread = computed(() => {
-  if (authorById(props.post.authorId)?.kind !== 'agent') return null
+  if (!byAgent.value) return null
   const id = sideAbout.value?.threadId ?? props.post.threadId
   return [store.feed.thread, side.feed?.thread].find(t => t != null && t.rootId === id) ?? null
 })
@@ -72,23 +74,16 @@ const threadBoards = computed(() => {
 })
 watch(() => threadBoards.value.map(b => b.id).join(), () => { for (const b of threadBoards.value) void loadCanvas(b.id) }, { immediate: true })
 const html = computed(() => {
-  const about = sideAbout.value, boards = threadBoards.value
-  let body = props.post.body
-  if (boards.length) body = boardCitesOf(body).text
-  if (about) body = citesOf(body).text
-  let out = renderBody(body, handles.value)
-  if (about) out = chipsInto(out, id => citeChip(id, about.threadId, authorById, formatTime))
-  if (boards.length) out = boardChipsInto(out, id => { const b = boardOf(id, boards); return boardChip(id, b, boards.find(x => x.id === b)?.parts?.[id]) })
-  return out
+  const boards = threadBoards.value, render = (text: string) => renderBody(text, handles.value)
+  const body = boards.length ? boardCitesOf(props.post.body).text : props.post.body
+  const out = byAgent.value ? renderCites(body, sideAbout.value?.threadId ?? null, render) : render(body)
+  return boards.length ? boardChipsInto(out, id => { const b = boardOf(id, boards); return boardChip(id, b, boards.find(x => x.id === b)?.parts?.[id]) }) : out
 })
-// a cite opens the post it names in the thread the side conversation is about (beside it: the Thread tab, lit); a board cite opens the board
-// beside its thread and goes to the part
+// a cite opens the post it names; a board cite opens the board beside its thread and goes to the part
 function onBodyClick(e: MouseEvent) {
-  const el = e.target as HTMLElement | null
-  const part = el?.closest<HTMLElement>('[data-board-cite]')
-  if (part) { openBoardAt(part.dataset.boardCite!, part.dataset.board ? Number(part.dataset.board) : null); return }
-  const cite = el?.closest<HTMLElement>('[data-cite]')
-  if (cite && sideAbout.value) openAbout(router, sideAbout.value.threadId, Number(cite.dataset.cite))
+  const part = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-board-cite]')
+  if (part) openBoardAt(part.dataset.boardCite!, part.dataset.board ? Number(part.dataset.board) : null)
+  else citeClicked(e, router, sideAbout.value?.threadId ?? null)
 }
 function openBoardAt(part: string, board: number | null) {
   const t = boardThread.value

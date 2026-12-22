@@ -100,9 +100,10 @@ html.panel-resizing iframe { pointer-events: none; }
 .doc-author { background: color-mix(in srgb, var(--c) 20%, transparent); border-radius: 2px; }
 .doc-suggested { text-decoration: underline; text-decoration-color: var(--c); text-decoration-thickness: 2px; text-underline-offset: 3px; background: color-mix(in srgb, var(--c) 9%, transparent); }
 
-/* a cite in an agent's answer in a side conversation (side conversations, slice 3): a chip where the post is named, which opens it in the thread */
+/* a cite in an agent's answer (cites.ts): a chip where the post is named, which opens it; plain when this person can't see that post */
 .body .cite { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 3px; margin: 0 1px; border-radius: 999px; border: 1px solid var(--border-strong);
   background: none; font: inherit; font-size: 12px; line-height: 1; color: var(--muted); cursor: pointer; vertical-align: 1px; white-space: nowrap; }
-.body .cite:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
+.body .cite-unknown { padding: 0 7px; cursor: default; }
+.body button.cite:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
 .body .cite-face { display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; color: #fff; font-size: 6.5px; font-weight: 600; }
 .body .cite-face.agent { border-radius: 4px; }
