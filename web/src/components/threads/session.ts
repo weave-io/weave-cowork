@@ -54,13 +54,6 @@ export function usage(agents: ThreadAgent[]): string {
   return `${tokens.toLocaleString()} tokens${cost != null ? ` · $${cost.toFixed(2)}` : ''}`
 }
 
-/** The thread composer's placeholder: a reply sent while an agent works waits for that turn to end (Deliveries), so it says so. */
-export function replyPlaceholder(agents: ThreadAgent[]): string {
-  const working = agents.filter(a => a.busy && !a.pausedBy)
-  if (!working.length) return 'Reply in thread…'
-  return working.length === 1 ? `Queue a reply for when ${working[0].handle} finishes…` : 'Queue a reply for when they finish…'
-}
-
 /** 41,234 → "41k tokens", 1,520 → "1.5k tokens", 820 → "820 tokens": how much a turn used, at a glance */
 export function tokensShort(n: number): string {
   if (n < 1000) return `${n} tokens`

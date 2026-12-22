@@ -26,6 +26,7 @@ export const previewKind: CanvasKindDeclaration = {
       title: c.title,
       by: agent,
       agent,
+      madeBy: c.openedBy,
       version: c.version,
       versions: [],
       live: true,

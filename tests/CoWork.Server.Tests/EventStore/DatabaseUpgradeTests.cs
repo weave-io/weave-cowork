@@ -48,8 +48,9 @@ public class DatabaseUpgradeTests
             // empty for a database from before projects), brief 7 added (an agent's placement, image and model, a thread's sandbox, who paused it and its usage)
             // and brief 8 added (a thread's summary for the channel list, its title on its post, and whether the caller may rename it), and a post's client id
             // (the id its author's browser sent it with, 3 December 2026), the admins' pool notice and a thread agent's queued posts (brief 1.1)
-            // and a team agent's access in a thread (Connections, 13 December 2026) weren't in the old server's answers
-            case JsonObject o: foreach (var k in o.Where(kv => kv.Key is "position" or "at" or "projects" or "projectId" or "placement" or "image" or "model" or "sandbox" or "pausedBy" or "usage" or "threadStatus" or "thread" or "threadTitle" or "canRename" or "canArchive" or "canGoOffTheRecord" or "clientId" or "pools" or "queuedPosts" or "access" or "turnUsage" or "reactions" or "editedAt" or "pinnedBy" or "tags" or "answeredBy" or "personStatus" or "customEmoji" or "threadAutomation" || kv.Key == "workspace" && kv.Value is null).Select(kv => kv.Key).ToList()) o.Remove(k); foreach (var kv in o.ToList()) Strip(kv.Value); break;
+            // and a team agent's access in a thread (Connections, 13 December 2026), and what a thread agent knows up to (22 December 2026) weren't in the
+            // old server's answers
+            case JsonObject o: foreach (var k in o.Where(kv => kv.Key is "position" or "at" or "projects" or "projectId" or "placement" or "image" or "model" or "sandbox" or "pausedBy" or "usage" or "threadStatus" or "thread" or "threadTitle" or "canRename" or "canArchive" or "canGoOffTheRecord" or "clientId" or "pools" or "queuedPosts" or "knowsUpTo" or "access" or "turnUsage" or "reactions" or "editedAt" or "pinnedBy" or "tags" or "answeredBy" or "personStatus" or "customEmoji" or "threadAutomation" || kv.Key == "workspace" && kv.Value is null).Select(kv => kv.Key).ToList()) o.Remove(k); foreach (var kv in o.ToList()) Strip(kv.Value); break;
             case JsonArray a: foreach (var x in a) Strip(x); break;
         }
         return n!;

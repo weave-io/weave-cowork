@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { Post } from '../types'
-import { store } from '../store'
+import { channelMembers, store } from '../store'
 import { put } from '../api'
 import { Button } from '@/components/ui/button'
+import { mentionsIn, personWithAgent } from './threads/whoGets'
 
 // Editing your own message in place (everyday conversation, slice 3). When agents were given it, "Tell … about the change" (on unless you
 // untick it) gives them the new words as a reply marked as your edit, so they don't go on from the old ones.
@@ -14,9 +15,12 @@ const tell = ref(true)
 const error = ref('')
 const saving = ref(false)
 const el = ref<HTMLTextAreaElement | null>(null)
-// the agents in this post's thread: a thread's opening post knows them; a reply reads them from the thread on screen
+// the agents that were given this post: a thread's opening post knows its agents; of a reply, those of the thread on screen that it mentions (all
+// of them in a direct message with one agent, where no mention is needed)
+const channel = computed(() => store.channels.find(c => c.id === props.post.channelId) ?? null)
+const toAll = computed(() => channel.value?.kind === 'direct' && personWithAgent(channelMembers(channel.value)))
 const agents = computed(() => props.post.threadId == null ? (props.post.threadAgents ?? [])
-  : store.feed.thread?.rootId === props.post.threadId ? store.feed.thread.agents.map(a => a.handle) : [])
+  : store.feed.thread?.rootId === props.post.threadId ? store.feed.thread.agents.map(a => a.handle).filter(h => toAll.value || mentionsIn(props.post.body).has(h.toLowerCase())) : [])
 const agentNames = computed(() => agents.value.length <= 1 ? agents.value.join('') : `${agents.value.slice(0, -1).join(', ')} and ${agents.value[agents.value.length - 1]}`)
 onMounted(() => { el.value?.focus(); el.value?.setSelectionRange(text.value.length, text.value.length) })
 async function save() {

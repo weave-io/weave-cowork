@@ -38,8 +38,9 @@ mockups/cowork/       prototypes and plan pages
   project; each of its threads gets a **sandbox** on a **pool**, and it uses the server's models through the gateway.
 - **Channel:** text or voice, in a project or server-wide. Members see a channel only if they may.
 - **Thread:** hangs off a post in a channel. **A thread that involves an agent is backed by one harness session per
-  agent**, run by that agent's runner in the thread's **workspace**. Every reply in the thread is a prompt to that
-  session, wrapped with its author.
+  agent**, run by that agent's runner in the thread's **workspace**. A reply is a prompt to that session only if it
+  **mentions the agent** (every follow-up does, even an answer to the agent's own question), wrapped with its author and
+  how much is new in the thread; people talk to each other there too. A direct message with one agent needs no mention.
 - **Who answers approves:** an agent's permission requests go only to whoever answers for it (a personal agent's
   owner; for a team agent, whoever started the thread, then a project lead); everyone else sees that it's waiting.
 

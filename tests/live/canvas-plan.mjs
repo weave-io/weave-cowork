@@ -75,7 +75,7 @@ try {
   const ticked = events('CanvasStateChanged')
   expect(ticked.length === 1, `Rosa ticks "${clean(await rounding.textContent())}" in the plan's frame (CanvasStateChanged, version ${ticked[0]?.[1]})`)
   await r.screenshot({ path: `${SHOTS}ticked.png` })
-  await r.fill(`${threadView} [data-testid=composer]`, 'I just ticked something in the plan. Read it and tell me what changed since you last read it.')
+  await r.fill(`${threadView} [data-testid=composer]`, '@researcher I just ticked something in the plan. Read it and tell me what changed since you last read it.')
   await r.keyboard.press('Enter')
   await until('researcher\'s second turn to end', () => turnsEnded() >= 2)
   const later = toolCalls('cowork_canvas_read').slice(reads.length)

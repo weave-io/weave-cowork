@@ -19,14 +19,14 @@ public class TakeReplyTests
     }
 
     [Fact]
-    public async Task Reply_BySomeoneTheAgentDoesNotTakeWorkFrom_IsNotTakenForItsGrant()
+    public async Task Reply_ThatMentionsTheAgent_BySomeoneItDoesNotTakeWorkFrom_IsRefusedForItsGrant()
     {
         var (w, thread) = await AlexsThreadWithReviewer();
         await using var _ = w;
 
-        await w.Rosa.Post(w.Channel, "and the tests too", thread);
+        await w.Rosa.Post(w.Channel, "@reviewer and the tests too", thread);
 
-        Assert.Equal("owner", w.App.Sql().ExecuteScalar<string>("SELECT json_extract(data,'$.reason') FROM events WHERE type='ReplyNotTaken'"));
+        Assert.Equal("owner", w.App.Sql().ExecuteScalar<string>("SELECT json_extract(data,'$.reason') FROM events WHERE type='WorkRefused'"));
     }
 
     [Fact]
@@ -35,9 +35,9 @@ public class TakeReplyTests
         var (w, thread) = await AlexsThreadWithReviewer();
         await using var _ = w;
 
-        await w.Alex.Post(w.Channel, "and the tests too", thread);
+        await w.Alex.Post(w.Channel, "@reviewer and the tests too", thread);
 
-        Assert.Contains(">and the tests too</cowork-message>", (await w.Reviewer.NextDelivery()).Text);
+        Assert.Contains(">@reviewer and the tests too</cowork-message>", (await w.Reviewer.NextDelivery()).Text);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public class TakeReplyTests
     {
         var (w, thread) = await AlexsThreadWithReviewer();
         await using var _ = w;
-        var reply = (await w.Alex.Post(w.Channel, "the card number is 4242", thread)).GetProperty("id").GetInt64();
+        var reply = (await w.Alex.Post(w.Channel, "@reviewer the card number is 4242", thread)).GetProperty("id").GetInt64();
         await w.Reviewer.NextDelivery();
 
         (await w.Alex.Http.PostAsync($"/api/posts/{reply}/redact", null)).EnsureSuccessStatusCode();

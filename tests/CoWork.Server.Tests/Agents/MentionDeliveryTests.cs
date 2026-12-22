@@ -1,7 +1,7 @@
 namespace CoWork.Server.Tests.Agents;
 
 /// <summary>A mention of an agent starts a thread on the post and reaches the agent's harness session wrapped with its author (rule 4); a reply
-/// in that thread goes to the agent already in it, without a mention.</summary>
+/// in that thread that mentions it goes to the same harness session.</summary>
 public class MentionDeliveryTests
 {
     [Fact]
@@ -56,12 +56,12 @@ public class MentionDeliveryTests
     }
 
     [Fact]
-    public async Task Reply_WithoutAMention_IsDeliveredToTheAgentInTheThread()
+    public async Task Reply_ThatMentionsTheAgent_IsDeliveredForTheSameThread()
     {
         await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
         var thread = await AThreadWithTheReviewer(w);
 
-        await w.Rosa.Post(w.Channel, "and what tests does it have?", thread);
+        await w.Rosa.Post(w.Channel, "@reviewer and what tests does it have?", thread);
 
         Assert.Equal(thread, (await w.Reviewer.NextDelivery()).ThreadId);
     }
@@ -72,7 +72,7 @@ public class MentionDeliveryTests
         await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
         var thread = await AThreadWithTheReviewer(w);
 
-        await w.Rosa.Post(w.Channel, "and what tests does it have?", thread);
+        await w.Rosa.Post(w.Channel, "@reviewer and what tests does it have?", thread);
 
         var text = (await w.Reviewer.NextDelivery()).Text;
         Assert.Contains("from=\"@rosa\"", text);

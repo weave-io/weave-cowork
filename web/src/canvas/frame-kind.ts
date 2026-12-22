@@ -60,6 +60,7 @@ export function frameKind(k: ServerCanvasKind): CanvasKindDeclaration {
         byline: [service && !waiting ? `from ${service}` : null, c.archived ? 'read only: the thread is archived' : null].filter(Boolean).join(' · ') || undefined,
         offline: waiting ? `${waiting.name} ${waiting.status === 'offline' ? 'offline' : 'not connected yet'}` : undefined,
         agent: opener?.kind === 'agent' ? opener.handle : 'the agent',
+        madeBy: c.openedBy,
         version: c.version,
         live: k.shared === true || undefined,
         // its changes grouped into versions by quiet gaps (Canvas history); the newest is the canvas now. A shared state is live: no versions

@@ -213,14 +213,14 @@ public class PoolOfflineTests
         var (thread, _, box) = await ATurnInFlight(w);
         await ThePoolStops(w, box);
         await TimePasses(w, PastTheGrace);
-        await w.Sam.Post(w.Channel, "Also check partial refunds.", thread);
+        await w.Sam.Post(w.Channel, "@researcher also check partial refunds.", thread);
 
         var resumed = await ThePoolComesBackAndResumes(w);
         await using var again = await FakeSandbox.Connect(w.App, resumed);
         await again.NextDelivery();
         await again.End();
 
-        Assert.Equal("Also check partial refunds.", Text(await again.NextDelivery()));
+        Assert.Equal("@researcher also check partial refunds.", Text(await again.NextDelivery()));
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class PoolOfflineTests
         await ThePoolStops(w, box);
         await TimePasses(w, PastTheGrace);
 
-        var reply = (await w.Sam.Post(w.Channel, "Also check partial refunds.", thread)).GetProperty("id").GetInt64();
+        var reply = (await w.Sam.Post(w.Channel, "@researcher also check partial refunds.", thread)).GetProperty("id").GetInt64();
 
         var agents = w.App.Services.GetRequiredService<ThreadViews>().ThreadAgentStatus(thread);
         var waiting = JsonSerializer.SerializeToElement(agents[0]).GetProperty("queuedPosts").EnumerateArray().Select(p => p.GetInt64());
@@ -342,7 +342,7 @@ public class PoolOfflineTests
         await Remove(w, w.Pool);
         await using var pool02 = await FakePool.Enrol(w.App, w.Alex);
 
-        await w.Sam.Post(w.Channel, "Also check partial refunds.", thread);
+        await w.Sam.Post(w.Channel, "@researcher also check partial refunds.", thread);
 
         Assert.Equal("lost", State(w));
         Assert.False(pool02.HasMore);

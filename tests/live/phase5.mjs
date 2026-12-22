@@ -161,7 +161,7 @@ try {
   const rowsLive = await a.$$eval(`${run} [data-testid=tool-row]`, els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()))
   expect(rowsLive.length === 3 && rowsLive.at(-1).includes('src/tax.ts') && await a.isVisible(`${run} [data-testid=tool-row] >> nth=0`),
     'while it reads, the rows show (' + rowsLive.join(' | ') + ') under a live line: ' + clean(await a.textContent(`${run} [data-testid=live-line]`)))
-  expect(await a.locator('[data-testid=thread-panel] [data-testid=composer]').getAttribute('placeholder') === 'Queue a reply for when reviewer finishes…', 'the composer says a reply now waits for reviewer\'s turn')
+  expect(await a.locator('[data-testid=thread-panel] [data-testid=composer]').getAttribute('placeholder') === 'Reply in thread…' && clean(await a.textContent('[data-testid=thread-panel] [data-testid=who-gets-this]')) === 'Only people get this. Give it to@reviewer', 'under the composer: a reply that mentions nobody is for people, though reviewer is working')
   await r.evaluate(() => localStorage.setItem('weave:theme', 'light')); await r.goto(a.url())          // Rosa opens the same thread, in the light theme
   await r.waitForSelector(`${run} [data-testid=live-line]:has-text("Reading src/tax.ts")`)
   const settle = (p) => p.evaluate(() => Promise.all(document.getAnimations().filter(x => x.effect?.getComputedTiming().iterations !== Infinity).map(x => x.finished.catch(() => {}))))

@@ -130,8 +130,8 @@ try {
 
   // --- 2. Sam replies meanwhile: it waits, and says so ---
   await s.goto(`${BASE}/c/${channelId}/t/${thread}`); await s.waitForSelector(`${card}[data-offline=true]`)
-  expect(clean(await s.textContent(`${panel} [data-testid=pool-wait-hint]`)) === 'pool-01 is offline. What you send waits and goes to researcher, in order, when it’s back.', 'above Sam\'s composer: what happens to what he sends')
-  await s.fill(`${panel} [data-testid=composer]`, 'Also check whether partial refunds round the same way.')
+  expect(clean(await s.textContent(`${panel} [data-testid=pool-wait-hint]`)) === 'pool-01 is offline. What you give researcher waits, in order, until it’s back.', 'above Sam\'s composer: what happens to what he sends')
+  await s.fill(`${panel} [data-testid=composer]`, '@researcher also check whether partial refunds round the same way.')
   await s.keyboard.press('Enter')
   await s.waitForSelector(`${panel} [data-testid=post-waits]:has-text("Waits for pool-01")`, { timeout: 20000 })
   ok('Sam\'s reply is posted and marked "Waits for pool-01"')

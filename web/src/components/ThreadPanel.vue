@@ -13,7 +13,7 @@ import ThreadEnd from './threads/ThreadEnd.vue'
 import { threadPath } from '../threads'
 import ThreadTitle from './threads/ThreadTitle.vue'
 import ThreadMenu from './threads/ThreadMenu.vue'
-import { replyPlaceholder } from './threads/session'
+import WhoGetsThis from './threads/WhoGetsThis.vue'
 import WorkspaceButton from './threads/WorkspaceButton.vue'
 import AccessChip from './threads/AccessChip.vue'
 import { canvas } from '../artifacts'
@@ -62,7 +62,7 @@ async function send(text: string, fileIds: string[] = []) {
       <ThreadConversation :thread="t" />
       <ThreadEnd :thread="t">
         <PoolWaitHint :agents="t.agents" />
-        <Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer>
+        <Composer placeholder="Reply in thread…" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under="{ text, giveTo }"><WhoGetsThis :thread="t" :text="text" @give="giveTo" /><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer>
       </ThreadEnd>
     </template>
   </aside>

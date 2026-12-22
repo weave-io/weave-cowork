@@ -27,7 +27,7 @@ public class ArtifactQuoteTests
     {
         await using var t = await APageShownAndTheTurnEnded();
 
-        var reply = await RosaQuotesVersion1(t, "add the cost for 50,000 refunds a month", t.Thread);
+        var reply = await RosaQuotesVersion1(t, "@researcher add the cost for 50,000 refunds a month", t.Thread);
 
         var quote = (await reply.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("meta").GetProperty("quote");
         Assert.Equal(("Tax APIs compared", 1), (quote.GetProperty("title").GetString(), quote.GetProperty("version").GetInt32()));
@@ -38,10 +38,10 @@ public class ArtifactQuoteTests
     {
         await using var t = await APageShownAndTheTurnEnded();
 
-        (await RosaQuotesVersion1(t, "add the cost for 50,000 refunds a month", t.Thread)).EnsureSuccessStatusCode();
+        (await RosaQuotesVersion1(t, "@researcher add the cost for 50,000 refunds a month", t.Thread)).EnsureSuccessStatusCode();
 
         Assert.Contains("artifact=\"Tax APIs compared\" version=\"1\" path=\"reports/tax-apis/index.html\" about=\"a reply about the artifact you showed from reports/tax-apis/index.html; " +
-            "if you change it, call cowork_show with that path again so people see the new version\">add the cost for 50,000 refunds a month</cowork-message>", (await t.Box.NextDelivery()).Text);
+            "if you change it, call cowork_show with that path again so people see the new version\">@researcher add the cost for 50,000 refunds a month</cowork-message>", (await t.Box.NextDelivery()).Text);
     }
 
     [Fact]

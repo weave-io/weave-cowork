@@ -89,12 +89,18 @@ public sealed class Dispatcher
     /// <summary>The archived thread a new thread continues (Continue in a new thread): its id and title. The agent is told, not given it (rule 3).</summary>
     public sealed record Continues(long ThreadId, string Title);
 
+    /// <summary>The thread a mention is in, for an agent that hears only what mentions it: how many replies are new to it, and the last post there
+    /// was when its last turn there started (<see cref="UpTo"/>; null: it had none). The agent is told, not given them (rule 3).</summary>
+    public sealed record ThreadSoFar(long? UpTo, int NewReplies);
+
     /// <summary>AGENTS.md rule 4: say who's speaking (and, for a reply written under the canvas, what about; for a side conversation's message,
     /// which thread and post it is about, for the agent to read with cowork_read_channel when it needs to, and that a reply for it is a draft;
-    /// for the post that opened a thread continuing an archived one, which thread, to read the same way).</summary>
-    public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null, About? about = null, Continues? continues = null) =>
+    /// for the post that opened a thread continuing an archived one, which thread, to read the same way; for a mention in a thread, that it can
+    /// read all of it and how much is new).</summary>
+    public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null, About? about = null, Continues? continues = null, ThreadSoFar? soFar = null) =>
         $"<cowork-message from=\"@{Esc(handle)}\" name=\"{Esc(name)}\" owner=\"{(owner ? "true" : "false")}\" channel=\"#{Esc(channel)}\" thread=\"{threadId}\"" +
         (continues is null ? "" : $" continues-thread=\"{continues.ThreadId}\" continues=\"a new thread that continues the archived thread “{Esc(continues.Title)}” in #{Esc(channel)}, which nobody posts in any more; read it with cowork_read_channel({{ threadId: {continues.ThreadId} }}) when you need to\"") +
+        (soFar is null ? "" : $" new-replies=\"{soFar.NewReplies}\" this-thread=\"{ThisThread(threadId, soFar)}\"") +
         (about is null ? "" : $" about-thread=\"{about.ThreadId}\"" + (about.PostId is { } aboutPost ? $" about-post=\"{aboutPost}\"" : "") +
             (about.UpTo is not null ? $" new-replies=\"{about.NewReplies}\"" : "") +
             $" about=\"a private conversation about a thread in #{Esc(about.Channel)}, which nobody there sees; " + (about.UpTo switch
@@ -118,6 +124,19 @@ public sealed class Dispatcher
             _ => $" artifact=\"{Esc(quote.Title)}\" version=\"{quote.Version}\" path=\"{Esc(quote.Path ?? "")}\" about=\"a reply about the artifact you showed from {Esc(quote.Path ?? "")}; if you change it, call cowork_show with that path again so people see the new version\"",
         }) +
         $">{text.Replace("</cowork-message", "&lt;/cowork-message")}</cowork-message>";
+    /// <summary>What an agent mentioned in a thread is told about it: it hears only what mentions it, it can read all of it, and what's new.</summary>
+    private static string ThisThread(long threadId, ThreadSoFar soFar)
+    {
+        var fresh = $"{soFar.NewReplies} {(soFar.NewReplies == 1 ? "reply is" : "replies are")} new";
+        return $"you get only the messages here that mention you; read the whole thread with cowork_read_channel({{ threadId: {threadId} }}) when you need to; " + soFar switch
+        {
+            { NewReplies: 0, UpTo: null } => "you had no turn here before",
+            { NewReplies: 0 } => "nothing else is new in it since your last turn here",
+            { UpTo: null } => $"{fresh} to you: you had no turn here before",
+            { UpTo: { } upTo } => $"{fresh} since your last turn here; read only what came after it with cowork_read_channel({{ threadId: {threadId}, after: {upTo} }})",
+        };
+    }
+
     /// <summary>What a Turn into a Diagram or a Plan asks of the agent (decision 6), in plain words: read the parts, open the canvas from them so it links
     /// back, leave the board as it is.</summary>
     internal static string TurnIntoAbout(string name, long board, IReadOnlyList<string> parts, string into)
@@ -135,6 +154,15 @@ public sealed class Dispatcher
     /// <summary>A direct or group message's channel, for Agents' <see cref="Tasks.Refusal"/>; null for any other channel.</summary>
     private static long? DirectOf(ChannelRow channel) => channel.Kind == "direct" ? channel.Id : null;
 
+    /// <summary>The handle of the agent in a direct message between one person and one agent, where nobody has to mention it; null for a group
+    /// message, a direct message between people, or any other channel.</summary>
+    internal static string? OnlyAgentIn(IDecisionContext ctx, long channelId)
+    {
+        var here = ctx.Query<(string Kind, string Handle)>(@"SELECT m.kind, m.handle FROM channel_members cm JOIN members m ON m.id=cm.member_id
+            JOIN channels c ON c.id=cm.channel_id AND c.kind='direct' WHERE cm.channel_id=@channelId AND m.removed=0", new { channelId }).ToList();
+        return here.Count(x => x.Kind == "agent") == 1 && here.Count(x => x.Kind == "person") == 1 ? here.Single(x => x.Kind == "agent").Handle : null;
+    }
+
     /// <summary>The mention policy's answer for an agent that isn't in the channel: why it can't be reached, "project" (it isn't in the channel's
     /// project) or "channel", and the short reply the event keeps.</summary>
     private static (string Reason, string Reply) Unreachable(IDecisionContext ctx, ChannelRow channel, MemberRow agent)
@@ -149,35 +177,29 @@ public sealed class Dispatcher
 
     /// <summary>
     /// The mention policy (Conversation): each agent a post or an agent's reply mentions. In the channel: Give work (Agents decides; a new task
-    /// takes the post as its first prompt), and Take reply for a task it already had. Not in it: MentionUnreachable, for whoever asked. A person's
-    /// reply in a thread also goes to each of the thread's agents, as Take reply. Returns the agents that took the work, and those whose task took
-    /// the post as a prompt (their runners have something to send).
+    /// takes the post as its first prompt), and Take reply for a task it already had. Not in it: MentionUnreachable, for whoever asked. A thread's
+    /// agents that the post doesn't mention don't get it: people talk to each other there too (decided 22 December 2026). Returns the agents that
+    /// took the work, and those whose task took the post as a prompt (their runners have something to send).
     /// </summary>
     /// <param name="byAgent">The agent whose reply this is (its turn <paramref name="saidIn"/>), or null for a person's post.</param>
     private static (List<MemberRow> Took, List<long> Prompted) MentionPolicy(IDecisionContext ctx, Batch batch, ChannelRow channel, long root, long postId,
         IReadOnlyCollection<string> mentions, long authorId, long? behalf, WorkCause cause, int? causeIdx, List<(MemberRow Agent, string Reason, string Reply)> unreachable,
-        bool toTheThread, long? byAgent = null, string? saidIn = null)
+        long? byAgent = null, string? saidIn = null)
     {
         var took = new List<MemberRow>();
-        var asked = new List<long>();
         var reply = (long agent) => Tasks.TakeReply(ctx, batch, new TakeReply(agent, root, postId, channel.ProjectId, behalf ?? 0, cause, byAgent, saidIn, DirectOf(channel)), causeIdx);
         var audience = ctx.Query<long>("SELECT member_id FROM channel_audience WHERE channel_id=@ch", new { ch = channel.Id }).ToHashSet();
         if (mentions.Count > 0)
             foreach (var a in ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.kind='agent' AND m.removed=0 ORDER BY m.id")
                          .Where(a => a.Id != authorId && mentions.Contains(a.Handle.ToLowerInvariant())))
             {
-                asked.Add(a.Id);
                 if (!audience.Contains(a.Id)) { var (reason, text) = Unreachable(ctx, channel, a); unreachable.Add((a, reason, text)); continue; }
                 var given = Tasks.GiveWork(ctx, batch, new GiveWork(a.Id, postId, root, channel.Id, channel.ProjectId, behalf ?? 0, cause, DirectOf(channel) is not null), causeIdx, askedBy: byAgent, askedInTurn: saidIn);
                 if (!given.Accepted) continue;
                 took.Add(a);
                 reply(a.Id);         // a task it already had takes the post as a reply (a new one already took it as its first prompt)
             }
-        if (toTheThread)
-            foreach (var a in ctx.Query<long>(@"SELECT ta.agent_id FROM thread_agents ta JOIN members m ON m.id=ta.agent_id WHERE ta.thread_id=@root AND m.removed=0 ORDER BY ta.agent_id", new { root }))
-                if (a != authorId && !asked.Contains(a) && audience.Contains(a)) reply(a);
-        var prompted = took.Select(a => a.Id).Concat(toTheThread ? ctx.Query<long>("SELECT agent_id FROM thread_agents WHERE thread_id=@root", new { root }) : Array.Empty<long>())
-            .Distinct().Where(a => batch.Knows($"{Tasks.Stream(root, a)} took {postId}")).ToList();
+        var prompted = took.Select(a => a.Id).Where(a => batch.Knows($"{Tasks.Stream(root, a)} took {postId}")).ToList();
         return (took, prompted);
     }
 
@@ -301,19 +323,15 @@ public sealed class Dispatcher
                 if (channel.Kind == "forum" && threadId is null && channel.AnsweredBy is { } first
                     && ctx.Scalar<string?>("SELECT handle FROM members WHERE id=@first AND removed=0", new { first }) is { } firstHandle)
                     asked = mentions.Append(firstHandle.ToLowerInvariant()).Distinct().ToArray();
-                // a direct message between one person and one agent: each message is for the agent, so each opens a thread of its own (one piece
-                // of work, one harness session)
-                if (channel.Kind == "direct" && threadId is null)
-                {
-                    var here = ctx.Query<(string Kind, string Handle)>("SELECT m.kind, m.handle FROM channel_members cm JOIN members m ON m.id=cm.member_id WHERE cm.channel_id=@channelId AND m.removed=0", new { channelId });
-                    if (here.Count(x => x.Kind == "agent") == 1 && here.Count(x => x.Kind == "person") == 1)
-                        asked = mentions.Append(here.Single(x => x.Kind == "agent").Handle.ToLowerInvariant()).Distinct().ToArray();
-                }
+                // a direct message between one person and one agent, side conversations included: each message is for the agent. One that isn't a
+                // reply opens a thread of its own (one piece of work, one harness session)
+                if (OnlyAgentIn(ctx, channelId) is { } only)
+                    asked = mentions.Append(only.ToLowerInvariant()).Distinct().ToArray();
 
-                // the mention policy: each mentioned agent in the channel is given the work (an accepted task opens the thread and joins it); a reply
-                // goes to the thread's agents whose tasks take it
+                // the mention policy: each mentioned agent in the channel is given the work (an accepted task opens the thread and joins it; one it
+                // already has takes the reply)
                 var unreachable = new List<(MemberRow Agent, string Reason, string Reply)>();
-                var (took, prompted) = MentionPolicy(ctx, batch, channel, root, postId, asked, authorId, authorId, new WorkCause(), causeIdx, unreachable, toTheThread: threadId is not null);
+                var (took, prompted) = MentionPolicy(ctx, batch, channel, root, postId, asked, authorId, authorId, new WorkCause(), causeIdx, unreachable);
                 toPump.AddRange(prompted);
 
                 // each agent a mention gave the work to says it took it with 👀 on the post, instead of an "on it" (everyday conversation, slice 1)
@@ -382,7 +400,7 @@ public sealed class Dispatcher
                 {
                     batch.Posts[p.Id] = body;
                     var unreachable = new List<(MemberRow Agent, string Reason, string Reply)>();
-                    var (took, prompted) = MentionPolicy(ctx, batch, channel, root, p.Id, added, authorId, authorId, new WorkCause(), edited, unreachable, toTheThread: false);
+                    var (took, prompted) = MentionPolicy(ctx, batch, channel, root, p.Id, added, authorId, authorId, new WorkCause(), edited, unreachable);
                     toPump.AddRange(prompted);
                     foreach (var a in took)
                         batch.Add(new NewEvent(Q.StreamOf(p), "ReactionAdded", new { postId = p.Id, channelId = channel.Id, threadId = p.ThreadId, emoji = Reactions.TookIt }, a.Id, authorId, CausedByIndex: edited));
@@ -822,7 +840,7 @@ public sealed class Dispatcher
                 var lastPost = ctx.Scalar<long?>("SELECT MAX(id) FROM posts WHERE thread_id=@threadId AND author_id=@agentId AND kind='text' AND deleted=0", new { threadId, agentId }) ?? 0;
                 var unreachable = new List<(MemberRow Agent, string Reason, string Reply)>();
                 var (_, prompted) = MentionPolicy(ctx, batch, channel, threadId, lastPost, Mentions(said).ToArray(), agentId, behalf, new WorkCause(cause), null, unreachable,
-                    toTheThread: false, byAgent: agentId, saidIn: turn);
+                    byAgent: agentId, saidIn: turn);
                 pump.Clear(); pump.AddRange(prompted);
                 foreach (var (a, reason, reply) in unreachable)
                     batch.Add(new NewEvent($"thread-{threadId}", "MentionUnreachable", new

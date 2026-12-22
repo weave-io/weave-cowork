@@ -32,6 +32,9 @@ model {
         partsQuote = part 'Quoted parts' {
           description 'Wrap() on <cowork-message>: a reply from a whiteboard’s ask box quotes the board as it is now with the ids of the parts selected (parts="n1 n3 b2", decision 12), and its about says to read the board with cowork_board_read, draw with cowork_board_draw, and how to cite parts and ask about them (MessagePosted.quote.parts, Delivery.QuoteOf); Turn into a Diagram or a Plan adds turn-into="diagram" and an about that says to read the parts and open the canvas with cowork_canvas_open and from, so it links back, leaving the board as it is (MessagePosted.quote.turnInto, Dispatcher.TurnIntoAbout)'
         }
+        soFar = part 'What’s new in the thread' {
+          description 'Wrap() on <cowork-message> for a mention in a thread: new-replies, how many replies by others came since the agent’s last turn there started, and this-thread, which says that it gets only what mentions it, that it can read the whole thread with cowork_read_channel({ threadId }), and the post to read after for only the new ones (SinceItsLastTurn, from the thread’s stream). No thread text goes in (rule 3). Not in a direct message with one agent, which gets every reply. The thread’s live view gives the browser the same post (knowsUpTo) for the line under the reply box'
+        }
         aboutWrap = part 'What it’s about' {
           description 'Wrap() on <cowork-message> for every message in a side conversation: about-thread and about-post from its first message’s MessagePosted.about (Delivery.AboutOf, from posts.meta), and, once its agent has read the thread, new-replies: how many came after what it read (lastRead), with a line saying to read only those with cowork_read_channel({ threadId, after }). No thread text goes in (rule 3)'
         }
@@ -81,7 +84,7 @@ model {
 
       mentionPolicy = part 'Mention policy' {
         #automation
-        description "MentionPolicy() in Dispatcher.cs: a post or an agent's reply mentions an agent. In the channel: Give work. Not in the channel: MentionUnreachable, \"project\" or \"channel\". A person's reply in a thread: Take reply, for each of its agents. Runs inline in Post() and at the end of an agent's turn"
+        description "MentionPolicy() in Dispatcher.cs: a post or an agent's reply mentions an agent. In the channel: Give work. Not in the channel: MentionUnreachable, \"project\" or \"channel\". An agent it already gave work in the thread: Take reply. A thread's agents that a reply doesn't mention don't get it (22 December 2026); in a direct message between one person and one agent, side conversations included, every message counts as mentioning it. Runs inline in Post() and at the end of an agent's turn"
       }
       threadCommands = part 'Open thread, Add to thread' {
         #command
@@ -328,6 +331,7 @@ model {
   cowork.conversation.sideConversations.talkPrivately -> cowork.conversation.dispatcher.onPost 'Post() in the direct message, with about'
   cowork.conversation.sideConversations.talkPrivately -> cowork.events 'ChannelCreated (kind direct), MemberAdded, MessagePosted (about: threadId, postId)'
   cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.aboutWrap 'a side conversation’s prompt'
+  cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.soFar 'a mention in a thread'
   cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.threads.threadProjection 'MessagePosted.about of the side conversation’s root (posts.meta)'
   cowork.conversation.sideConversations.draftReply -> cowork.identity.access.seesChannel 'does its person still see the thread?'
   cowork.conversation.sideConversations.draftReply -> cowork.events 'ReplyDrafted, in person-{id}'
@@ -356,7 +360,7 @@ model {
   }
   cowork.conversation.mentionPolicy -[contract]-> cowork.agents.tasks.takeReply 'Take reply' {
     technology 'command TakeReply(agent, thread, post, project, from, cause, byAgent, turn), CoWork.Contracts/Commands.cs'
-    description 'A reply in a thread with tasks, or the post that gave a task its work. Answered by TaskTookReply or ReplyNotTaken in task-{thread}-{agent}.'
+    description 'A reply that mentions an agent with a task in the thread (or any reply in its direct message with one person), or the post that gave a task its work. Answered by TaskTookReply or ReplyNotTaken in task-{thread}-{agent}.'
   }
   cowork.conversation.threadCommands -> cowork.events 'ThreadStarted, AgentJoinedThread, ThreadReopened'
   cowork.conversation.dispatcher.onPost -> cowork.runners.delivery.sendPrompt 'then pumps'

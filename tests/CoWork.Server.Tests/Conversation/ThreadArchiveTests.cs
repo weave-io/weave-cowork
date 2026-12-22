@@ -212,13 +212,13 @@ public class ThreadArchiveTests
         var thread = Id(await w.Rosa.Post(w.Channel, "@reviewer please fix the rounding"));
         await w.Reviewer.NextDelivery();
         await w.Reviewer.End(thread);
-        var reply = Id(await w.Sam.Post(w.Channel, "and the refunds", thread));
+        var reply = Id(await w.Sam.Post(w.Channel, "@reviewer and the refunds", thread));
         await w.Reviewer.NextDelivery();
         await w.Reviewer.End(thread);
         await Wait.Until(() => w.App.Events("TurnEnded").Count == 2, "the second turn to end");
         (await w.Rosa.Http.PostAsync($"/api/threads/{thread}/archive", null)).EnsureSuccessStatusCode();
 
-        var r = await w.Sam.Http.PutAsJsonAsync($"/api/posts/{reply}", new { body = "and the partial refunds" });
+        var r = await w.Sam.Http.PutAsJsonAsync($"/api/posts/{reply}", new { body = "@reviewer and the partial refunds" });
 
         Assert.Equal((HttpStatusCode.Conflict, true), (r.StatusCode, (await Body(r)).GetProperty("archived").GetBoolean()));
     }

@@ -17,7 +17,7 @@ import ThreadConversation from './ThreadConversation.vue'
 import ThreadEnd from './ThreadEnd.vue'
 import ThreadTitle from './ThreadTitle.vue'
 import ThreadMenu from './ThreadMenu.vue'
-import { replyPlaceholder } from './session'
+import WhoGetsThis from './WhoGetsThis.vue'
 import WorkspaceButton from './WorkspaceButton.vue'
 import AccessChip from './AccessChip.vue'
 import MembersButton from '../shell/MembersButton.vue'
@@ -124,7 +124,7 @@ function showAll() {
         <SideConversationPane v-if="sideShowing" :thread="t" :wide="!open && !isPhone" />
         <template v-else>
         <ThreadConversation :thread="t" :wide="!open" />
-        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><ThreadEnd :thread="t"><PoolWaitHint :agents="t.agents" /><Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer></ThreadEnd></div>
+        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><ThreadEnd :thread="t"><PoolWaitHint :agents="t.agents" /><Composer placeholder="Reply in thread…" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under="{ text, giveTo }"><WhoGetsThis :thread="t" :text="text" @give="giveTo" /><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer></ThreadEnd></div>
         </template>
       </template>
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>

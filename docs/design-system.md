@@ -412,8 +412,12 @@ react, and "Reply in thread". "edited" and "pinned by …" are 12px `--muted` be
 A pill at least 44px high (`rounded-composer`, `--card-bg`, `border-border-strong`) that grows with what you type up to
 160px, with a 28px round accent send button that's disabled while the box is empty. Its border tints to 60% accent only
 while you're typing in it. Under it, one quiet 12.5px line: in a channel, "Mention an agent with @ to start a thread
-with it"; in a thread, one line per agent (`SessionLines`): its handle, "team agent" or its harness command, where it runs, the tokens used and whether it's working. While the
-agent works, the placeholder becomes "Queue a reply for when researcher finishes…". The @-mention list opens above it
+with it"; in a thread, one line per agent (`SessionLines`): its handle, "team agent" or its harness command, where it runs, the tokens used and whether it's working. In a thread
+with agents, a line above those says who gets the reply as you type (`WhoGetsThis`, 12.5px `--muted`): "Only people get
+this. Give it to" and each agent's name as a 24px outline pill in `--accent-text`, which puts its mention first; or
+"**fixer** gets this, and is told 3 replies are new in the thread", "gets this when it finishes" while it works. A direct
+message with one agent has no such line: every message is for it. The box under a canvas says whose mention it adds
+("Posts in the thread as **@fixer** and your words"). The @-mention list opens above it
 in the menu look.
 
 ### An agent at work: the live line
